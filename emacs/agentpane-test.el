@@ -1512,6 +1512,25 @@ attach again once one is detached (ark3/agentpane#31).  Through
                   (should-not agentpane--handle)))
             (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
+(ert-deftest agentpane-test-unreachable-names-the-start-command ()
+  "A request the helper answers `unreachable', no server listening, says
+in the echo area how to start one."
+  (let ((calls nil))
+    (agentpane-test--with-helper
+      (agentpane-test--noting
+        (cl-letf (((symbol-function 'jsonrpc-async-request)
+                   (lambda (_conn method _params &rest args)
+                     (push (cons method args) calls)
+                     (list 1 nil))))
+          (with-temp-buffer
+            (agentpane--request 'sessions/list nil #'ignore)
+            (funcall (plist-get (cdr (assq 'sessions/list calls)) :error-fn)
+                     '(:code -32000 :message "could not reach the agentpane server"
+                       :data (:error "unreachable" :detail "could not reach the agentpane server")))
+            (should (member (concat "agentpane: sessions/list failed: could not reach the agentpane server; "
+                                    (substitute-command-keys "\\[agentpane-start-server] starts it"))
+                            said))))))))
+
 (ert-deftest agentpane-test-attach-and-prompt-refused-turn-running-say-why ()
   "An attach, and a prompt naming the ref, the server refuses
 `turn_running', the session's turn still running on a backend that holds

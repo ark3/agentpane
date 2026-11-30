@@ -17,7 +17,11 @@
 ;; loaded from, so `bun' must be on the PATH and `bun install' done there.
 ;; Installed by a package manager such as straight, that checkout is the
 ;; package manager's clone.  Set `agentpane-project-directory' to run from
-;; a different one.  With the agentpane server running, start from one of
+;; a different one.
+;;
+;; `bun run serve' in the checkout starts the agentpane server, and so
+;; does M-x agentpane-start-server, the server then ending when Emacs
+;; exits.  With the server running, start from one of
 ;;
 ;;     M-x agentpane-sessions       list the current project's sessions
 ;;     M-x agentpane-new-session    start a session in the current project
@@ -40,6 +44,7 @@
 ;;     M-x agentpane-set-effort      choose the reasoning effort, likewise
 ;;     M-x agentpane-rename-session  name the session
 ;;     M-x agentpane-shutdown        stop the helper process
+;;     M-x agentpane-start-server    start the server, which ends with Emacs
 ;;
 ;; A red ●agentpane in the mode line says that a turn you sent ended while
 ;; no window showed its transcript; it goes once a window shows it.
@@ -392,6 +397,32 @@ that needs the helper starts a fresh one."
     (process-send-eof (jsonrpc--process agentpane--connection))
     (jsonrpc-shutdown agentpane--connection)))
 
+(defvar agentpane--server nil
+  "The process `agentpane-start-server' started, once it has.")
+
+(defun agentpane-start-server ()
+  "Start the agentpane server, unless this Emacs already has.
+The server installs its dependencies and builds before it listens, so it
+takes a few seconds to answer.  It runs until Emacs exits, which ends it
+and every session it is running.  The *agentpane server* buffer names
+the file the server logs to."
+  (interactive)
+  ;; Emacs-only by D36 point 5.  `serve.ts' runs directly, not through
+  ;; `bun run serve', whose wrapper exits ahead of the server's shutdown.
+  ;; At its exit Emacs 31.1 sends SIGHUP to the process group (measured
+  ;; 2026-11-30), which ends the server with it.
+  (if (process-live-p agentpane--server)
+      (message "agentpane: this Emacs has already started the server")
+    (let ((default-directory
+           (file-name-as-directory (expand-file-name agentpane-project-directory))))
+      (setq agentpane--server
+            (make-process :name "agentpane server"
+                          :buffer (get-buffer-create "*agentpane server*")
+                          :command '("bun" "src/server/serve.ts")
+                          :connection-type 'pipe
+                          :noquery t))
+      (message "agentpane: starting the server; see *agentpane server*"))))
+
 (defvar-local agentpane--latest-request nil
   "The id of this buffer's most recent request to the helper.")
 
@@ -514,7 +545,11 @@ tests `agentpane-test-nested-refetch-*' provoke it)."
                           ;; jsonrpc.el's "Server died" is no reply.
                           (when (and (not (eql (plist-get error :code) -1))
                                      (funcall answer))
-                            (message "agentpane: %s failed: %s" method (plist-get error :message))
+                            (message "agentpane: %s failed: %s%s" method (plist-get error :message)
+                                     (if (equal (plist-get (plist-get error :data) :error) "unreachable")
+                                         (substitute-command-keys
+                                          "; \\[agentpane-start-server] starts it")
+                                       ""))
                             (agentpane--failed buffer failed)
                             (when (and erred (buffer-live-p buffer))
                               (with-current-buffer buffer
