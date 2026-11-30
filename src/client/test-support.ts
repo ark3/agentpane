@@ -123,6 +123,8 @@ export interface SocketServer {
 	opening: ServerEvent[];
 	/** What the `hello`'s reply reports of the source; both null, checking nothing, unless a test sets it. */
 	source: HelloResponse["source"];
+	/** What the `hello`'s reply says of a restart; false unless a test sets it. */
+	restartable: boolean;
 	openSocket(path: string): FakeSocket;
 	/** Open the latest socket, held by `holdOpen`. */
 	open(): void;
@@ -271,6 +273,7 @@ export function socketServer(script: Script = {}): SocketServer {
 		}),
 		"models/list": () => ({ models: [] }),
 		"draft/edit": ({ text }) => ({ text }),
+		"server/restart": () => null,
 	};
 
 	const on = Object.fromEntries(
@@ -289,6 +292,7 @@ export function socketServer(script: Script = {}): SocketServer {
 		holdOpen: false,
 		opening: [],
 		source: { started: null, current: null },
+		restartable: false,
 		openSocket(path) {
 			const socket = new FakeSocket(path, (from, frame) => void answer(from, frame));
 			server.sockets.push(socket);
@@ -341,7 +345,7 @@ export function socketServer(script: Script = {}): SocketServer {
 				track(event);
 				socket.emit(event);
 			}
-			socket.deliver({ type: "reply", id, ok: true, result: { source: server.source } });
+			socket.deliver({ type: "reply", id, ok: true, result: { source: server.source, restartable: server.restartable } });
 			return;
 		}
 		server.calls.push({ cmd, params });

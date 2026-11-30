@@ -18,10 +18,17 @@ import { createProductionDeps } from "./composition.ts";
 import { createApp } from "./http/app.ts";
 import type { Connection } from "./http/socket.ts";
 import { createStaticHandler } from "./http/static.ts";
+import { RESTART_EXIT_CODE, SERVE_ENV } from "./serve.ts";
 import { installShutdown } from "./shutdown.ts";
 import { readSource } from "./source.ts";
 
 const port = Number(process.env.PORT ?? DEFAULT_PORT);
+
+// Dropped once read, so no agent this server spawns inherits it: a server
+// one of them starts was not started by `bun run serve`, and a restart
+// would leave nothing to run it again.
+const restartable = process.env[SERVE_ENV] === "1";
+delete process.env[SERVE_ENV];
 
 // Held only here and handed to `createApp`, never put in `process.env`, where
 // every agent this server spawns would inherit it.
@@ -41,6 +48,7 @@ const app = createApp({
 	...productionDeps,
 	apiToken,
 	source: { started: startedSource, current: () => readSource() },
+	restart: restartable ? () => shutDown(RESTART_EXIT_CODE) : undefined,
 	// `Bun.file` is the only runtime-specific piece; the handler itself is
 	// tested in `http/static.test.ts` against an injected filesystem.
 	staticHandler: createStaticHandler(clientDir, (path) => {
@@ -96,7 +104,7 @@ const server = Bun.serve<{ connection?: Connection }>({
 	},
 });
 
-installShutdown(process, async () => {
+const shutDown = installShutdown(process, async () => {
 	// Explicit shutdown is one of exactly two things that kills an agent
 	// subprocess; a dropped browser connection is not the other.
 	await app.close();

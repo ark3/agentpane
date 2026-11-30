@@ -116,8 +116,11 @@ export function openConnection(
 		broadcaster.sendOpeningSnapshots(client, sessions.liveHandles());
 		// Read synchronously, a few milliseconds of git per connect: until
 		// `client` is set, `receive` takes every frame for a hello.
-		const { source } = context.deps;
-		const result: HelloResponse = { source: { started: source?.started ?? null, current: source?.current() ?? null } };
+		const { source, restart } = context.deps;
+		const result: HelloResponse = {
+			source: { started: source?.started ?? null, current: source?.current() ?? null },
+			restartable: restart !== undefined,
+		};
 		write({ type: "reply", id: frame.id, ok: true, result });
 	}
 
@@ -248,6 +251,14 @@ export function openConnection(
 		},
 		async "draft/edit"(frame) {
 			return { text: await editDraft(requireString(frame, "text")) };
+		},
+		async "server/restart"() {
+			const { restart } = context.deps;
+			if (!restart) throw new Refusal("not_restartable", "this server was not started by `bun run serve`, so nothing would start it again");
+			// On a timer, so this reply, written a few microtasks on, goes out
+			// before the shutdown closes this socket with the rest.
+			setTimeout(restart, 0);
+			return null;
 		},
 	};
 

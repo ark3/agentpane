@@ -209,13 +209,18 @@ describe("the token is the first frame (D31 point 5)", () => {
 	it("answers the hello with the source the server started from and its checkout's, read at each hello (D36 point 4)", async () => {
 		let current = "tree-1";
 		rebuild({ pi, codex }, { source: { started: "tree-0", current: () => current } });
-		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: "tree-0", current: "tree-1" } });
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toMatchObject({ source: { started: "tree-0", current: "tree-1" } });
 		current = "tree-2";
-		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: "tree-0", current: "tree-2" } });
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toMatchObject({ source: { started: "tree-0", current: "tree-2" } });
 	});
 
-	it("answers the hello with no source where it was given none", async () => {
-		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: null, current: null } });
+	it("answers the hello with no source where it was given none, and not restartable where it was given no restart", async () => {
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: null, current: null }, restartable: false });
+	});
+
+	it("answers the hello restartable where it was given a restart (D36 point 3)", async () => {
+		rebuild({ pi, codex }, { restart: () => {} });
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toMatchObject({ restartable: true });
 	});
 
 	it("refuses a second hello", async () => {
@@ -1556,6 +1561,24 @@ describe("failures the mapper does not know", () => {
 
 		expect([reply.code, reply.detail]).toEqual(["internal_error", "the adapter fell over"]);
 		expect(logged).toEqual([`sessions/setModel handle ${handle}: the adapter fell over`]);
+	});
+});
+
+describe("restarting (D36 point 3)", () => {
+	it("refuses a restart where it was given none, and stays up", async () => {
+		const socket = await connected();
+		expect((await socket.refused("server/restart", {})).code).toBe("not_restartable");
+		expect(socket.ended).toBeNull();
+		expect(await socket.ok("sessions/list", {})).toMatchObject({ sessions: expect.any(Array) });
+	});
+
+	it("answers a restart before it shuts down, which closes the socket", async () => {
+		const restart = vi.fn(() => void app.close());
+		rebuild({ pi, codex }, { restart });
+		const socket = await connected();
+		expect(await socket.ok("server/restart", {})).toBeNull();
+		await vi.waitFor(() => expect(socket.ended?.code).toBe(SOCKET_CLOSE.goingAway), { interval: 1 });
+		expect(restart).toHaveBeenCalledOnce();
 	});
 });
 

@@ -50,4 +50,19 @@ describe("installShutdown", () => {
 		expect(stop).toHaveBeenCalledOnce();
 		expect(proc.exit).toHaveBeenCalledExactlyOnceWith(0);
 	});
+
+	it("answers a shutdown that runs the stop a signal runs and exits with the code it is given, once (D36 point 3)", async () => {
+		const proc = new FakeProcess();
+		let finish!: () => void;
+		const stop = vi.fn(() => new Promise<void>((done) => (finish = done)));
+		const shutDown = installShutdown(proc, stop);
+
+		shutDown(75);
+		shutDown(75);
+		finish();
+
+		await vi.waitFor(() => expect(proc.exit).toHaveBeenCalled());
+		expect(stop).toHaveBeenCalledOnce();
+		expect(proc.exit).toHaveBeenCalledExactlyOnceWith(75);
+	});
 });

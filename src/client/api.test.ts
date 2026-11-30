@@ -86,16 +86,16 @@ describe("agentpane API over the socket", () => {
 		expect(events.log).toEqual(["event:sessions-changed", "open"]);
 	});
 
-	it("hands the open the hello's reply, and no source where the server answered null (D36 point 4)", () => {
-		const source = { started: "a", current: "b" };
+	it("hands the open the hello's reply, and no source and no restart where the server answered null (D36)", () => {
+		const hello = { source: { started: "a", current: "b" }, restartable: true };
 		const first = setup();
 		first.socket.open();
-		first.socket.deliver({ type: "reply", id: first.socket.sent[0]!["id"] as string, ok: true, result: { source } });
-		expect(first.events.onOpen).toHaveBeenCalledWith({ source });
+		first.socket.deliver({ type: "reply", id: first.socket.sent[0]!["id"] as string, ok: true, result: hello });
+		expect(first.events.onOpen).toHaveBeenCalledWith(hello);
 		const second = setup();
 		second.socket.open();
 		second.socket.deliver({ type: "reply", id: second.socket.sent[0]!["id"] as string, ok: true, result: null as never });
-		expect(second.events.onOpen).toHaveBeenCalledWith({ source: { started: null, current: null } });
+		expect(second.events.onOpen).toHaveBeenCalledWith({ source: { started: null, current: null }, restartable: false });
 	});
 
 	it("sends each method as its command, naming a handle or a ref as D31 point 9 has it, and unwraps the result", async () => {

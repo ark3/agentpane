@@ -15,8 +15,12 @@ export interface ShutdownProcess {
  * caught: left to the runtime, that exits at once, and every agent with it.
  * Whether to keep serving after such an error instead is the owner's call
  * (ark3/agentpane#96); this is the first cut.
+ *
+ * Answers a function that runs the same shutdown and exits with `code`, as
+ * a restart does (`server/restart`); once a shutdown has begun, it does
+ * nothing.
  */
-export function installShutdown(proc: ShutdownProcess, stop: () => Promise<void>): void {
+export function installShutdown(proc: ShutdownProcess, stop: () => Promise<void>): (code: number) => void {
 	let shuttingDown = false;
 
 	const shutDown = (code: number) => {
@@ -51,4 +55,8 @@ export function installShutdown(proc: ShutdownProcess, stop: () => Promise<void>
 			if (!shuttingDown) shutDown(1);
 		});
 	}
+
+	return (code) => {
+		if (!shuttingDown) shutDown(code);
+	};
 }

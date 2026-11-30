@@ -306,9 +306,9 @@ export function createAgentpaneApi(options: ApiOptions = {}): AgentpaneApi {
 			}
 			if (frame.id === helloId) {
 				onAuthorized();
-				// A server from before D36 point 4 answers null, which reports no source.
+				// A server from before D36 answers null, which reports no source and no restart.
 				const hello = frame.ok ? (frame.result as HelloResponse | null) : null;
-				handlers.onOpen(hello ?? { source: { started: null, current: null } });
+				handlers.onOpen(hello ?? { source: { started: null, current: null }, restartable: false });
 				return;
 			}
 			const pending = connection.pending.get(frame.id);

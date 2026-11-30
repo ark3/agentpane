@@ -653,10 +653,13 @@ export type PromptParams = Omit<PromptRequest, "handle"> & (
  * read it (D36 point 4), each the committed `src/` and `emacs/` trees by hash
  * (`readSource` in `src/server/source.ts`), or null where the checkout has no
  * git. A client compares them, and its own, for equality only; where either
- * side is null it checks nothing.
+ * side is null it checks nothing. `restartable` says whether the server
+ * takes `server/restart` (D36 point 3), which a client offers only where it
+ * does.
  */
 export interface HelloResponse {
 	source: { started: string | null; current: string | null };
+	restartable: boolean;
 }
 
 /**
@@ -687,6 +690,12 @@ export interface HelloResponse {
  * `sessions/prompt` naming a ref are refused `turn_running`, nothing
  * started, when the session's turn still runs on a backend that holds it
  * elsewhere, a Codex thread re-attached over a live app-server (D34).
+ *
+ * `server/restart` shuts the server down once its reply is written, as a
+ * signal does, closing every socket and every live session, and the server
+ * exits with the code by which `bun run serve` runs it again, a fresh
+ * install and build first (D36 point 3). A server `bun run serve` did not
+ * start refuses it `not_restartable`, and its `hello` says so.
  */
 export interface Commands {
 	hello: { params: { token: string }; result: HelloResponse };
@@ -706,6 +715,7 @@ export interface Commands {
 	"sessions/forkAndPrompt": { params: HandleParams & ForkAndPromptRequest; result: ForkAndPromptResponse };
 	"models/list": { params: { backend?: BackendId }; result: ModelsResponse };
 	"draft/edit": { params: EditDraftRequest; result: EditDraftResponse };
+	"server/restart": { params: Record<never, never>; result: null };
 }
 
 export type CommandName = keyof Commands;

@@ -4,7 +4,7 @@
  * over a real socket. What a command does behind the binding is
  * `http/socket.test.ts`'s; here is only what the binding itself decides --
  * which request is upgraded, the source a `hello` reports, the frame limit,
- * a binary frame, the buffered limit at a `hello`, and shutdown.
+ * a binary frame, the buffered limit at a `hello`, shutdown, and a restart.
  *
  * Not covered: the close on `backpressureLimit` itself, which needs a client
  * that stops reading until the server has buffered 1 GB for it
@@ -13,7 +13,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type IncomingMessage, request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_SOCKET_FRAME_BYTES, SOCKET_CLOSE, SOCKET_PATH } from "../shared/protocol.ts";
+import { RESTART_EXIT_CODE, SERVE_ENV } from "./serve.ts";
 import { readSource } from "./source.ts";
 
 type Reply = { type: "reply"; id: string; ok: boolean; code?: string; result?: unknown };
@@ -29,9 +30,11 @@ type Reply = { type: "reply"; id: string; ok: boolean; code?: string; result?: u
  * What the Claude adapter spawns, `direnv exec <cwd> sbox -- claude ...`,
  * stood in for by a script that answers each control request with an empty
  * success and runs no turn, so a session attaches with no backend: its
- * transcript is the store file the adapter reads before it spawns.
+ * transcript is the store file the adapter reads before it spawns. It
+ * leaves `agent-saw-serve` in the home where it inherited `SERVE_ENV`.
  */
 const FAKE_CLAUDE = `#!/bin/sh
+[ -n "$AGENTPANE_SERVE" ] && touch "$HOME/agent-saw-serve"
 while IFS= read -r line; do
 	id=$(printf '%s\\n' "$line" | sed -n 's/.*"request_id":"\\([^"]*\\)".*/\\1/p')
 	[ -n "$id" ] && printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\\n' "$id"
@@ -52,10 +55,16 @@ beforeAll(async () => {
 	mkdirSync(join(home, "bin"));
 	writeFileSync(join(home, "bin", "direnv"), FAKE_CLAUDE);
 	chmodSync(join(home, "bin", "direnv"), 0o755);
+	await start();
+	token = readFileSync(join(home, ".ssh", "agentpane-token"), "utf8").trim();
+}, 20_000);
+
+/** The server, on a free port over the throwaway home, once it is listening. */
+async function start(env: Record<string, string> = {}): Promise<void> {
 	port = await freePort();
 	server = spawn("bun", ["src/server/index.ts"], {
 		cwd: fileURLToPath(new URL("../..", import.meta.url)),
-		env: { PATH: `${join(home, "bin")}:${process.env.PATH}`, HOME: home, PORT: String(port) },
+		env: { PATH: `${join(home, "bin")}:${process.env.PATH}`, HOME: home, PORT: String(port), ...env },
 		stdio: ["ignore", "pipe", "inherit"],
 	});
 	exited = new Promise((done) => server.once("exit", (code) => done(code)));
@@ -65,8 +74,7 @@ beforeAll(async () => {
 		});
 		void exited.then((code) => failed(new Error(`the server exited ${code} before listening`)));
 	});
-	token = readFileSync(join(home, ".ssh", "agentpane-token"), "utf8").trim();
-}, 20_000);
+}
 
 afterAll(async () => {
 	server.kill("SIGKILL");
@@ -190,6 +198,16 @@ describe("a socket through the binding", () => {
 		expect(await hello).toMatchObject({ ok: true, result: { source: { started: source, current: source } } });
 	});
 
+	it("says it takes no restart, and refuses one, where `bun run serve` did not start it", async () => {
+		const client = await open();
+		const hello = client.reply("hello");
+		client.send({ id: "hello", cmd: "hello", token });
+		expect(await hello).toMatchObject({ ok: true, result: { restartable: false } });
+		const restart = client.reply("restart");
+		client.send({ id: "restart", cmd: "server/restart" });
+		expect(await restart).toMatchObject({ ok: false, code: "not_restartable" });
+	});
+
 	it("reads a binary frame as a bad frame", async () => {
 		const client = await greeted();
 		client.raw(new TextEncoder().encode(JSON.stringify({ id: "binary", cmd: "sessions/list" })));
@@ -209,23 +227,23 @@ describe("a socket through the binding", () => {
 	});
 });
 
-describe("live transcripts past 64 MB", () => {
-	/** A Claude Code store file of `exchanges` prompts, each answered by 1 MB of text. */
-	function storeSession(id: string, exchanges: number): void {
-		const project = join(home, ".claude", "projects", "-big");
-		mkdirSync(project, { recursive: true });
-		const envelope = { sessionId: id, cwd: home, timestamp: "2026-11-20T10:00:00.000Z", isSidechain: false };
-		const answer = [{ type: "text", text: "x".repeat(1024 * 1024) }];
-		const lines: string[] = [];
-		for (let turn = 0; turn < exchanges; turn++) {
-			const user = { role: "user", content: `prompt ${turn}` };
-			const assistant = { id: `${id}-${turn}`, role: "assistant", model: "fake", content: answer };
-			lines.push(JSON.stringify({ type: "user", ...envelope, uuid: `${id}-u${turn}`, message: user }));
-			lines.push(JSON.stringify({ type: "assistant", ...envelope, uuid: `${id}-a${turn}`, message: assistant }));
-		}
-		writeFileSync(join(project, `${id}.jsonl`), `${lines.join("\n")}\n`);
+/** A Claude Code store file of `exchanges` prompts, each answered by 1 MB of text. */
+function storeSession(id: string, exchanges: number): void {
+	const project = join(home, ".claude", "projects", "-big");
+	mkdirSync(project, { recursive: true });
+	const envelope = { sessionId: id, cwd: home, timestamp: "2026-11-20T10:00:00.000Z", isSidechain: false };
+	const answer = [{ type: "text", text: "x".repeat(1024 * 1024) }];
+	const lines: string[] = [];
+	for (let turn = 0; turn < exchanges; turn++) {
+		const user = { role: "user", content: `prompt ${turn}` };
+		const assistant = { id: `${id}-${turn}`, role: "assistant", model: "fake", content: answer };
+		lines.push(JSON.stringify({ type: "user", ...envelope, uuid: `${id}-u${turn}`, message: user }));
+		lines.push(JSON.stringify({ type: "assistant", ...envelope, uuid: `${id}-a${turn}`, message: assistant }));
 	}
+	writeFileSync(join(project, `${id}.jsonl`), `${lines.join("\n")}\n`);
+}
 
+describe("live transcripts past 64 MB", () => {
 	it("let a hello through, its reply behind every session's snapshot", async () => {
 		// Two sessions of 40 MB each: either attaches under 64 MB on its own,
 		// and together they are past it at the next socket's hello.
@@ -260,5 +278,28 @@ describe("shutdown", () => {
 		server.kill("SIGTERM");
 		expect(await client.closed).toBe(SOCKET_CLOSE.goingAway);
 		expect(await exited).toBe(0);
+	});
+});
+
+describe("a restart (D36 point 3)", () => {
+	it("shuts down where `bun run serve` started the server, and exits with the code that runs it again, keeping the variable that says so from its agents", async () => {
+		await start({ [SERVE_ENV]: "1" });
+		const client = await open();
+		const hello = client.reply("hello");
+		client.send({ id: "hello", cmd: "hello", token });
+		expect(await hello).toMatchObject({ ok: true, result: { restartable: true } });
+		const id = "33333333-3333-4333-8333-333333333333";
+		storeSession(id, 1);
+		const attached = client.reply("attach");
+		client.send({ id: "attach", cmd: "sessions/attach", ref: { backend: "claude", id } });
+		expect(await attached).toMatchObject({ ok: true });
+		// So a server an agent starts takes no restart that nothing would honour.
+		expect(existsSync(join(home, "agent-saw-serve"))).toBe(false);
+
+		const restart = client.reply("restart");
+		client.send({ id: "restart", cmd: "server/restart" });
+		expect(await restart).toMatchObject({ ok: true, result: null });
+		expect(await client.closed).toBe(SOCKET_CLOSE.goingAway);
+		expect(await exited).toBe(RESTART_EXIT_CODE);
 	});
 });

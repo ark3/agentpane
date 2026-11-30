@@ -92,6 +92,12 @@ export interface AppDeps {
 	 * `hello`. Absent, both are null.
 	 */
 	source?: { started: string | null; current: () => string | null };
+	/**
+	 * Shuts the server down as a signal does and exits it with the code by
+	 * which `bun run serve` runs it again (`server/restart`). Absent where
+	 * nothing would run it again, and the command is refused.
+	 */
+	restart?: () => void;
 	/** Unexpected command failures. Defaults to stderr in production. */
 	logError?: (message: string) => void;
 	/**
