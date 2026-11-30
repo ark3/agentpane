@@ -79,7 +79,7 @@ Since 2026-10-14 no agent session develops it there: work is planned and execute
 
 - **As of 2026-11-30 it is a Mac, standing in for a Linux laptop.**
   How long is not known: the owner's employer has had trouble supplying laptops.
-  agentpane is to run there from straight's own clone, `~/.emacs.d/straight/repos/agentpane`, in place of the clone at `~/src/agentpane` it ran from until 2026-11-30 (D36 point 1).
+  Since 2026-11-30 agentpane runs there from straight's own clone, `~/.emacs.d/straight/repos/agentpane`, in place of the clone at `~/src/agentpane` (D36 point 1).
 
 - **What still takes a visit is that machine itself.**
   Live Pi evidence was, until 2026-09-13, the main reason to go there; it no longer is, and an issue asking for one belongs wherever the session is.

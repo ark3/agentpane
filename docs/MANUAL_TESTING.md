@@ -5385,6 +5385,18 @@ This is why `SYNTHETIC_USER_PREFIXES` exists.
 Taken on the home server on 2026-09-11 over the 72 September rollouts, written by `codex-cli` 0.150.1 through 0.154.0, of which 45 carried `thread_source: "subagent"` (D19).
 39 of those 45 carried `forked_from_id`; all six without it were written by 0.154.0, which emitted it for 5 of its 11 subagent rollouts.
 
+## D36 on the work laptop's Mac
+
+Run by the owner on 2026-11-30 on the work laptop, a Mac standing in for the Linux one (`docs/ENVIRONMENT.md`), with `main` at `505672c8` pushed and agentpane-mode installed by the straight recipe in `README.md`.
+The server log names `bun install v1.4.5`; the Emacs and macOS versions were not recorded.
+
+- `agentpane-project-directory` defaulted to `/Users/asa0717/.emacs.d/straight/repos/agentpane/`, straight's own clone (D36 point 1).
+- `M-x agentpane-start-server` started the server, which installed, built and listened on `127.0.0.1:4173`; the browser client and agentpane-mode both worked against it.
+  A picker that first showed nothing was filtered to a directory with no sessions, not a fault.
+- The browser's "Restart server" button and `M-x agentpane-restart-server` each restarted it: `*agentpane server*` showed `agentpane: restarting` and a second log file, whose content was the install (no changes), the build and the listening line.
+- After Emacs quit, `lsof -iTCP:4173 -sTCP:LISTEN` and `pgrep -fl serve.ts` both printed nothing, so the server ended with Emacs on macOS too, as measured on Linux for `agentpane-start-server` (`1ff2e839`).
+- `bun run serve` in a terminal served, and Ctrl-C ended it.
+
 ## HANDOFF findings 1–49
 
 These numbered findings established the design, from August to October 2026, and were kept in `docs/HANDOFF.md` until #40 retired that file on 2026-11-18.
