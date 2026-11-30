@@ -6620,6 +6620,24 @@ whose reply signals while it is handled."
         (agentpane-send)
         (should (equal sent '(sessions/prompt)))))))
 
+;;;; Finding the checkout
+
+(ert-deftest agentpane-test-checkout-through-a-symlinked-source ()
+  "A byte-compiled copy loaded beside a symlink to the source, as straight
+builds a package, names the checkout the symlink points into."
+  (let ((dir (file-name-as-directory (make-temp-file "agentpane-test" t))))
+    (unwind-protect
+        (let ((source (expand-file-name "checkout/emacs/agentpane.el" dir))
+              (build (expand-file-name "build/agentpane/" dir)))
+          (make-directory (file-name-directory source) t)
+          (make-directory build t)
+          (write-region "" nil source)
+          (make-symbolic-link source (expand-file-name "agentpane.el" build))
+          (write-region "" nil (expand-file-name "agentpane.elc" build))
+          (should (equal (agentpane--checkout-of (expand-file-name "agentpane.elc" build))
+                         (file-truename (expand-file-name "checkout/" dir)))))
+      (delete-directory dir t))))
+
 ;;;; The helper connection, against a fake helper
 
 (defconst agentpane-test--root

@@ -13,9 +13,11 @@
 ;; prompt the agent.  It works alongside the browser client, on the same
 ;; sessions.
 ;;
-;; Set `agentpane-project-directory' to your agentpane checkout, with
-;; `bun' on the PATH and `bun install' done there.  With the agentpane
-;; server running, start from one of
+;; agentpane runs its helper with `bun' from the checkout this file was
+;; loaded from, so `bun' must be on the PATH and `bun install' done there.
+;; Installed by a package manager such as straight, that checkout is the
+;; package manager's clone.  Set `agentpane-project-directory' to run from
+;; a different one.  With the agentpane server running, start from one of
 ;;
 ;;     M-x agentpane-sessions       list the current project's sessions
 ;;     M-x agentpane-new-session    start a session in the current project
@@ -81,10 +83,25 @@
   "Native Emacs client for agentpane sessions."
   :group 'applications)
 
-(defcustom agentpane-project-directory "~/projects/agentpane"
+(defun agentpane--checkout-of (file)
+  "The agentpane checkout that FILE, a loaded agentpane.el or .elc, is from.
+A package manager may load a byte-compiled copy beside a symlink to the
+source, as straight does, so the source's true name is what names the
+checkout."
+  (file-name-directory
+   (directory-file-name
+    (file-name-directory
+     (file-truename (concat (file-name-sans-extension file) ".el"))))))
+
+(defvar agentpane--source-checkout
+  (agentpane--checkout-of (or load-file-name buffer-file-name))
+  "The checkout this file was loaded from.")
+
+(defcustom agentpane-project-directory agentpane--source-checkout
   "Directory of your agentpane checkout.
 agentpane runs its Emacs helper from there with `bun', so the checkout
-needs `bun install' done."
+needs `bun install' done.  The default is the checkout this file was
+loaded from."
   :type 'directory)
 
 (defface agentpane-role-other
