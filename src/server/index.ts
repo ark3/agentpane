@@ -19,6 +19,7 @@ import { createApp } from "./http/app.ts";
 import type { Connection } from "./http/socket.ts";
 import { createStaticHandler } from "./http/static.ts";
 import { installShutdown } from "./shutdown.ts";
+import { readSource } from "./source.ts";
 
 const port = Number(process.env.PORT ?? DEFAULT_PORT);
 
@@ -32,12 +33,14 @@ try {
 	process.exit(1);
 }
 
+const startedSource = readSource();
 const clientDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../dist/client");
 const productionDeps = createProductionDeps();
 
 const app = createApp({
 	...productionDeps,
 	apiToken,
+	source: { started: startedSource, current: () => readSource() },
 	// `Bun.file` is the only runtime-specific piece; the handler itself is
 	// tested in `http/static.test.ts` against an injected filesystem.
 	staticHandler: createStaticHandler(clientDir, (path) => {

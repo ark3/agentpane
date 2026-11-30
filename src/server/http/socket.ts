@@ -21,6 +21,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
 	type CommandName,
 	type Commands,
+	type HelloResponse,
 	type ServerFrame,
 	SOCKET_CLOSE,
 	type SessionRef,
@@ -113,7 +114,11 @@ export function openConnection(
 		// events are a snapshot of everything live, and the hello's reply
 		// follows them. There is no resume protocol.
 		broadcaster.sendOpeningSnapshots(client, sessions.liveHandles());
-		write({ type: "reply", id: frame.id, ok: true, result: null });
+		// Read synchronously, a few milliseconds of git per connect: until
+		// `client` is set, `receive` takes every frame for a hello.
+		const { source } = context.deps;
+		const result: HelloResponse = { source: { started: source?.started ?? null, current: source?.current() ?? null } };
+		write({ type: "reply", id: frame.id, ok: true, result });
 	}
 
 	async function run(frame: Frame): Promise<void> {

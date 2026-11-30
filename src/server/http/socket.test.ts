@@ -206,6 +206,18 @@ describe("the token is the first frame (D31 point 5)", () => {
 		expect(socket.events.map((event) => (event.type === "snapshot" ? event.session.backend : null)).sort()).toEqual(["codex", "pi"]);
 	});
 
+	it("answers the hello with the source the server started from and its checkout's, read at each hello (D36 point 4)", async () => {
+		let current = "tree-1";
+		rebuild({ pi, codex }, { source: { started: "tree-0", current: () => current } });
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: "tree-0", current: "tree-1" } });
+		current = "tree-2";
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: "tree-0", current: "tree-2" } });
+	});
+
+	it("answers the hello with no source where it was given none", async () => {
+		expect(await open().ok("hello", { token: TEST_API_TOKEN })).toEqual({ source: { started: null, current: null } });
+	});
+
 	it("refuses a second hello", async () => {
 		const socket = await connected();
 		expect((await socket.refused("hello", { token: TEST_API_TOKEN })).code).toBe("bad_request");

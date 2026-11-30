@@ -649,6 +649,17 @@ export type PromptParams = Omit<PromptRequest, "handle"> & (
 );
 
 /**
+ * The source the server started from and its checkout's source as the `hello`
+ * read it (D36 point 4), each the committed `src/` and `emacs/` trees by hash
+ * (`readSource` in `src/server/source.ts`), or null where the checkout has no
+ * git. A client compares them, and its own, for equality only; where either
+ * side is null it checks nothing.
+ */
+export interface HelloResponse {
+	source: { started: string | null; current: string | null };
+}
+
+/**
  * Every command and query the socket carries, by its `cmd`, with what it
  * takes beside `id` and what a reply that admits it carries. The names are
  * the Emacs helper's methods where it has one (`src/emacs/protocol.ts`), and
@@ -658,7 +669,8 @@ export type PromptParams = Omit<PromptRequest, "handle"> & (
  * The server sends nothing and runs nothing until one has; a first frame that
  * is anything else, or a wrong token, closes the socket with
  * `SOCKET_CLOSE.unauthorized`. Its reply follows the opening snapshots, so a
- * client knows it is connected even when nothing is live.
+ * client knows it is connected even when nothing is live, and carries
+ * `HelloResponse`.
  *
  * Close, like every command on a live session, is refused `not_attached`
  * where its handle has ended (D35 point 3): it never reaches a start, which
@@ -677,7 +689,7 @@ export type PromptParams = Omit<PromptRequest, "handle"> & (
  * elsewhere, a Codex thread re-attached over a live app-server (D34).
  */
 export interface Commands {
-	hello: { params: { token: string }; result: null };
+	hello: { params: { token: string }; result: HelloResponse };
 	"sessions/list": { params: ListSessionsQuery; result: ListSessionsResponse };
 	"sessions/create": { params: CreateSessionRequest; result: CreateSessionResponse };
 	"sessions/preview": { params: RefParams; result: SessionPreviewResponse };

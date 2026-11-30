@@ -3,8 +3,8 @@
  * the real entry point run by `bun` against a throwaway home, and driven
  * over a real socket. What a command does behind the binding is
  * `http/socket.test.ts`'s; here is only what the binding itself decides --
- * which request is upgraded, the frame limit, a binary frame, the buffered
- * limit at a `hello`, and shutdown.
+ * which request is upgraded, the source a `hello` reports, the frame limit,
+ * a binary frame, the buffered limit at a `hello`, and shutdown.
  *
  * Not covered: the close on `backpressureLimit` itself, which needs a client
  * that stops reading until the server has buffered 1 GB for it
@@ -21,8 +21,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_SOCKET_FRAME_BYTES, SOCKET_CLOSE, SOCKET_PATH } from "../shared/protocol.ts";
+import { readSource } from "./source.ts";
 
-type Reply = { type: "reply"; id: string; ok: boolean; code?: string };
+type Reply = { type: "reply"; id: string; ok: boolean; code?: string; result?: unknown };
 
 /**
  * What the Claude adapter spawns, `direnv exec <cwd> sbox -- claude ...`,
@@ -178,6 +179,15 @@ describe("a socket through the binding", () => {
 		client.send({ id: "list", cmd: "sessions/list" });
 		expect(await listed).toMatchObject({ ok: true, result: { sessions: [] } });
 		expect(client.replies.map((reply) => reply.id)).toEqual(["hello", "list"]);
+	});
+
+	it("answers the hello with its checkout's source, as it started and as it is now", async () => {
+		const client = await open();
+		const hello = client.reply("hello");
+		client.send({ id: "hello", cmd: "hello", token });
+		const source = readSource();
+		expect(source).not.toBeNull();
+		expect(await hello).toMatchObject({ ok: true, result: { source: { started: source, current: source } } });
 	});
 
 	it("reads a binary frame as a bad frame", async () => {

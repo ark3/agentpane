@@ -86,6 +86,12 @@ export interface AppDeps {
 	 * for it. `setTimeout` in production.
 	 */
 	setTimer?: (run: () => void, ms: number) => () => void;
+	/**
+	 * What the `hello` reports of the source (`HelloResponse`): the source
+	 * the server started from, and a read of its checkout's, called at each
+	 * `hello`. Absent, both are null.
+	 */
+	source?: { started: string | null; current: () => string | null };
 	/** Unexpected command failures. Defaults to stderr in production. */
 	logError?: (message: string) => void;
 	/**
