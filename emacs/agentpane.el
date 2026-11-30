@@ -48,6 +48,12 @@
 ;;
 ;; A red ●agentpane in the mode line says that a turn you sent ended while
 ;; no window showed its transcript; it goes once a window shows it.
+;;
+;; After a pull or a commit, a part of agentpane may still run older code
+;; than its checkout holds.  The mode line of agentpane's buffers then
+;; names the part and what brings it current: restarting Emacs, with
+;; `restart-emacs', restarting the agentpane server, or stopping the
+;; helper with `agentpane-shutdown'.  agentpane goes on working meanwhile.
 
 ;;; Code:
 
@@ -101,6 +107,18 @@ checkout."
 (defvar agentpane--source-checkout
   (agentpane--checkout-of (or load-file-name buffer-file-name))
   "The checkout this file was loaded from.")
+
+(defun agentpane--source-of (checkout)
+  "The committed source of CHECKOUT, in the form `readSource' in
+src/server/source.ts reads it, or nil where CHECKOUT is no git checkout
+or git is missing."
+  (let ((default-directory checkout))
+    (ignore-errors
+      (string-join (process-lines "git" "rev-parse" "HEAD:src" "HEAD:emacs") " "))))
+
+(defconst agentpane--loaded-source (agentpane--source-of agentpane--source-checkout)
+  "The source this file was loaded from (D36 point 4), or nil.
+A constant, so loading the file again reads it again.")
 
 (defcustom agentpane-project-directory agentpane--source-checkout
   "Directory of your agentpane checkout.
@@ -277,6 +295,44 @@ stylesheet.  Roughly the browser's theme, by role rather than by colour.")
 (defvar agentpane--connection nil
   "The `jsonrpc-process-connection' to the helper, once started.")
 
+(defvar agentpane--stale nil
+  "The parts the last `server/connected' found behind the checkout, each
+a string naming the part and what brings it current; nil once the
+helper that sent it has gone (`agentpane--helper-gone').")
+
+(defun agentpane--stale-parts (source)
+  "The parts behind the checkout, from SOURCE, a `server/connected''s
+`source' (src/emacs/protocol.ts), and this file's own source, each
+compared with the server checkout's current source and none where
+either is nil (D36 point 4).  The helper is named only while this file
+is current, since restarting Emacs restarts it too."
+  (let ((current (plist-get source :current))
+        (started (plist-get source :started))
+        (helper (plist-get source :helper))
+        stale)
+    (when current
+      (cond ((and agentpane--loaded-source
+                  (not (equal agentpane--loaded-source current)))
+             (push "agentpane.el behind: M-x restart-emacs" stale))
+            ((and helper (not (equal helper current)))
+             (push "helper behind: M-x agentpane-shutdown" stale)))
+      (when (and started (not (equal started current)))
+        (push "server behind: restart it" stale)))
+    (nreverse stale)))
+
+(defun agentpane--stale-lighter ()
+  "The stale-source warning in an agentpane buffer's mode line, while
+`agentpane--stale' names a part."
+  (when agentpane--stale
+    (propertize (concat " ⚠" (string-join agentpane--stale "; "))
+                'face 'warning
+                'help-echo "Part of agentpane runs code older than its checkout")))
+
+(defun agentpane--show-stale-source ()
+  "Put the stale-source warning in this buffer's mode line."
+  (setq-local mode-line-misc-info
+              (cons '(:eval (agentpane--stale-lighter)) mode-line-misc-info)))
+
 (defun agentpane--start-helper ()
   "Start the helper process in `agentpane-project-directory'.
 The stderr buffer is named as `jsonrpc-process-connection' expects for a
@@ -358,7 +414,9 @@ transcript buffer, `agentpane--sending', with the text it held back
 since a request the helper did not answer before it exited, as a crash
 leaves one, never will be (D32 point 7); one it answered at its socket's
 close has run its FAILED already."
-  (setq agentpane--connection nil)
+  (setq agentpane--connection nil
+        agentpane--stale nil)
+  (force-mode-line-update t)
   (dolist (buffer (buffer-list))
     (when (eq (buffer-local-value 'agentpane--attached buffer) connection)
       (with-current-buffer buffer
@@ -582,14 +640,14 @@ non-nil, on the way out."
 
 (defun agentpane--on-notification (conn method params)
   "Handle notification METHOD, with PARAMS, from the helper on CONN.
-`sessions/changed' and `session/turnEnded', which comes for sessions no
-buffer shows as well, are read before any buffer is looked for.  Every
-other goes to the transcript buffer whose view it names, and is dropped
-where none does (`agentpane--notified-buffer').  Each gives the buffer
-its `session' as the session's ref, so a rename, which nothing else says,
-needs no handling of its own (`session' in src/emacs/protocol.ts,
-OW-mofuho); a buffer's name never carries the ref (OW-mikayi), and
-neither does its composer's.
+`sessions/changed', `server/connected' and `session/turnEnded', which
+comes for sessions no buffer shows as well, are read before any buffer
+is looked for.  Every other goes to the transcript buffer whose view it
+names, and is dropped where none does (`agentpane--notified-buffer').
+Each gives the buffer its `session' as the session's ref, so a rename,
+which nothing else says, needs no handling of its own (`session' in
+src/emacs/protocol.ts, OW-mofuho); a buffer's name never carries the ref
+\(OW-mikayi), and neither does its composer's.
 A `session/node' is recorded rather than drawn; see `agentpane--record'.
 Every other notification but a snapshot, whose redraw discards what is
 recorded, draws what is recorded first, so it finds the buffer as it
@@ -599,6 +657,9 @@ would have had each node been drawn on arrival."
     (agentpane--revert-pickers))
    ((eq method 'session/turnEnded)
     (agentpane--turn-ended params))
+   ((eq method 'server/connected)
+    (setq agentpane--stale (agentpane--stale-parts (plist-get params :source)))
+    (force-mode-line-update t))
    (t
     (let ((buffer (agentpane--notified-buffer params)))
       (when buffer
@@ -2072,10 +2133,14 @@ end of the transcript until \\[agentpane-dismiss-error] dismisses it.  \\[agentp
 running turn, and \\[agentpane-close-session] ends the session's agent; killing the buffer
 leaves the agent running.
 
+When a part of agentpane runs older code than its checkout, the mode
+line names the part and what brings it current.
+
 \\{agentpane-transcript-mode-map}"
   ;; The drawn nodes carry the `read-only' property instead, so the prompt
   ;; region below them can take typing.
   (setq buffer-read-only nil)
+  (agentpane--show-stale-source)
   (agentpane--insert-prompt-region)
   (add-hook 'after-change-functions #'agentpane--follow-slash-draft nil t)
   (setq-local agentpane--folds (make-hash-table :test #'equal))
@@ -4094,6 +4159,9 @@ The picker lists the sessions of one workspace, named in the mode line,
 or every session.  It refreshes itself as sessions change, and \\<agentpane-sessions-mode-map>\\[revert-buffer]
 refreshes it at once.
 
+When a part of agentpane runs older code than its checkout, the mode
+line names the part and what brings it current.
+
 \\{agentpane-sessions-mode-map}"
   (setq tabulated-list-format
         [("Backend" 8 t)
@@ -4104,6 +4172,7 @@ refreshes it at once.
          ("Session" 0 nil)])
   (setq tabulated-list-sort-key '("Updated" . t))
   (setq-local revert-buffer-function #'agentpane--refetch-sessions)
+  (agentpane--show-stale-source)
   (tabulated-list-init-header))
 
 (defun agentpane--revert-pickers ()

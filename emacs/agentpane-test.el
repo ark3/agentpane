@@ -6657,6 +6657,89 @@ builds a package, names the checkout the symlink points into."
                          (file-truename (expand-file-name "checkout/" dir)))))
       (delete-directory dir t))))
 
+;;;; Stale source
+
+(ert-deftest agentpane-test-source-of-a-checkout ()
+  "A checkout's source is its committed src/ and emacs/ trees, src/'s
+first, as src/server/source.ts reads it; a commit elsewhere moves
+nothing, and a directory that is no git checkout has none."
+  (let ((dir (file-name-as-directory (make-temp-file "agentpane-test" t))))
+    (unwind-protect
+        (let ((default-directory dir))
+          (should-not (agentpane--source-of dir))
+          (cl-flet ((git (&rest args)
+                      (apply #'process-lines "git" "-c" "user.name=test"
+                             "-c" "user.email=test@example.invalid" args))
+                    (commit (path)
+                      (make-directory (file-name-directory (expand-file-name path)) t)
+                      (write-region path nil path)
+                      (process-lines "git" "add" path)))
+            (git "init" "-q")
+            (commit "src/a.ts")
+            (commit "emacs/a.el")
+            (git "commit" "-q" "-m" "trees")
+            (let ((source (agentpane--source-of dir)))
+              (should (equal source (concat (car (git "rev-parse" "HEAD:src")) " "
+                                            (car (git "rev-parse" "HEAD:emacs")))))
+              (commit "docs/a.md")
+              (git "commit" "-q" "-m" "docs")
+              (should (equal (agentpane--source-of dir) source)))))
+      (delete-directory dir t))))
+
+(ert-deftest agentpane-test-stale-parts ()
+  "Each part behind the server checkout's current source is named with
+its remedy, the helper only while this file is current, and nothing is
+compared with a source that is not known."
+  (cl-flet ((parts (loaded helper started current)
+              (let ((agentpane--loaded-source loaded))
+                (agentpane--stale-parts
+                 (list :helper helper :started started :current current)))))
+    (should-not (parts "a" "a" "a" "a"))
+    (should (equal (parts "old" "a" "a" "a") '("agentpane.el behind: M-x restart-emacs")))
+    (should (equal (parts "a" "old" "a" "a") '("helper behind: M-x agentpane-shutdown")))
+    (should (equal (parts "old" "old" "a" "a") '("agentpane.el behind: M-x restart-emacs")))
+    (should (equal (parts "a" "a" "old" "a") '("server behind: restart it")))
+    (should (equal (parts "old" "a" "old" "a")
+                   '("agentpane.el behind: M-x restart-emacs" "server behind: restart it")))
+    (should (equal (parts nil "old" "a" "a") '("helper behind: M-x agentpane-shutdown")))
+    (should-not (parts "old" "old" "old" nil))
+    (should-not (parts "a" "a" nil "a"))))
+
+(defun agentpane-test--stale-shown ()
+  "What the `:eval' entries of this buffer's `mode-line-misc-info' draw,
+joined; evaluated here, as `agentpane-test--turn-done-p' says why."
+  (mapconcat (lambda (entry)
+               (let ((drawn (and (eq (car-safe entry) :eval) (eval (cadr entry) t))))
+                 (if (stringp drawn) drawn "")))
+             mode-line-misc-info ""))
+
+(ert-deftest agentpane-test-stale-source-in-the-mode-line ()
+  "A `server/connected' that finds a part behind puts it in the mode
+line of agentpane's buffers, and the helper's going takes it out."
+  (let ((agentpane--loaded-source "old")
+        (agentpane--stale nil)
+        (agentpane--connection nil)
+        (picker (generate-new-buffer "agentpane-test-picker"))
+        (other (generate-new-buffer "agentpane-test-other")))
+    (unwind-protect
+        (agentpane-test--with-session '(:backend "codex" :id "t1")
+          (with-current-buffer picker (agentpane-sessions-mode))
+          (agentpane--on-notification
+           nil 'server/connected
+           '(:source (:helper "a" :started "a" :current "a")))
+          (dolist (buffer (list (current-buffer) picker))
+            (with-current-buffer buffer
+              (should (string-search "agentpane.el behind: M-x restart-emacs"
+                                     (agentpane-test--stale-shown)))))
+          (with-current-buffer other
+            (should-not (string-search "behind" (agentpane-test--stale-shown))))
+          (agentpane--helper-gone 'gone)
+          (dolist (buffer (list (current-buffer) picker))
+            (with-current-buffer buffer
+              (should-not (string-search "behind" (agentpane-test--stale-shown))))))
+      (kill-buffer picker)
+      (kill-buffer other))))
+
 ;;;; The helper connection, against a fake helper
 
 (defconst agentpane-test--root
