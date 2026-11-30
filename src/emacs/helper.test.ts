@@ -169,10 +169,11 @@ describe("the socket", () => {
 		expect(server.sockets[0]!.sent[0]).toEqual({ id: expect.any(String), cmd: "hello", token: "the-token" });
 	});
 
-	it("tells Emacs its own source and the server's at the open, ahead of the reply to the request that opened it (D36 point 4)", async () => {
+	it("tells Emacs its own source and the server's, and whether it takes a restart, at the open, ahead of the reply to the request that opened it (D36)", async () => {
 		const io = stdio(false, true);
 		const server = socketServer({ "sessions/list": () => ({ sessions: [] }) });
 		server.source = { started: "server-started", current: "checkout" };
+		server.restartable = true;
 		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render, source: "helper" });
 		stop = async () => {
 			io.end();
@@ -181,9 +182,23 @@ describe("the socket", () => {
 		io.send({ jsonrpc: "2.0", id: 1, method: "sessions/list" });
 		await io.until(2);
 		expect(io.out).toEqual([
-			{ jsonrpc: "2.0", method: "server/connected", params: { source: { helper: "helper", started: "server-started", current: "checkout" } } },
+			{
+				jsonrpc: "2.0",
+				method: "server/connected",
+				params: { source: { helper: "helper", started: "server-started", current: "checkout" }, restartable: true },
+			},
 			{ jsonrpc: "2.0", id: 1, result: [] },
 		]);
+	});
+
+	it("relays a restart to the server, and exits at the close the server's shutdown sends (D36 point 3)", async () => {
+		const { io, server, done } = start();
+		io.send({ jsonrpc: "2.0", id: 1, method: "server/restart" });
+		await io.until(1);
+		expect(io.response(1)).toEqual({ jsonrpc: "2.0", id: 1, result: null });
+		expect(sent(server)).toEqual([["server/restart", {}]]);
+		server.drop(1001);
+		expect(await settled(done)).toBe("resolved");
 	});
 
 	it("hears sessions/changed from its first request on, with nothing attached, so a picker is told (OW-nufafi)", async () => {

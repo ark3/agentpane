@@ -45,6 +45,7 @@
 ;;     M-x agentpane-rename-session  name the session
 ;;     M-x agentpane-shutdown        stop the helper process
 ;;     M-x agentpane-start-server    start the server, which ends with Emacs
+;;     M-x agentpane-restart-server  restart the server, ending its sessions
 ;;
 ;; A red ●agentpane in the mode line says that a turn you sent ended while
 ;; no window showed its transcript; it goes once a window shows it.
@@ -52,8 +53,10 @@
 ;; After a pull or a commit, a part of agentpane may still run older code
 ;; than its checkout holds.  The mode line of agentpane's buffers then
 ;; names the part and what brings it current: restarting Emacs, with
-;; `restart-emacs', restarting the agentpane server, or stopping the
-;; helper with `agentpane-shutdown'.  agentpane goes on working meanwhile.
+;; `restart-emacs', restarting the agentpane server, with
+;; `agentpane-restart-server' where it was started by `bun run serve' or
+;; `agentpane-start-server', or stopping the helper with
+;; `agentpane-shutdown'.  agentpane goes on working meanwhile.
 
 ;;; Code:
 
@@ -300,12 +303,23 @@ stylesheet.  Roughly the browser's theme, by role rather than by colour.")
 a string naming the part and what brings it current; nil once the
 helper that sent it has gone (`agentpane--helper-gone').")
 
-(defun agentpane--stale-parts (source)
+(defvar agentpane--server-restartable nil
+  "What the last `server/connected' said of a restart (D36 point 3): t
+where the server takes `server/restart', `:json-false' where it does
+not, and nil, not known, once the helper that sent it has gone.")
+
+(defvar agentpane--restarting nil
+  "Non-nil from a restart's reply until a helper next connects, so a
+request that finds no server says the server is restarting rather than
+how to start one.")
+
+(defun agentpane--stale-parts (source restartable)
   "The parts behind the checkout, from SOURCE, a `server/connected''s
 `source' (src/emacs/protocol.ts), and this file's own source, each
 compared with the server checkout's current source and none where
 either is nil (D36 point 4).  The helper is named only while this file
-is current, since restarting Emacs restarts it too."
+is current, since restarting Emacs restarts it too.  The server's
+remedy is `agentpane-restart-server' where RESTARTABLE is t."
   (let ((current (plist-get source :current))
         (started (plist-get source :started))
         (helper (plist-get source :helper))
@@ -317,7 +331,10 @@ is current, since restarting Emacs restarts it too."
             ((and helper (not (equal helper current)))
              (push "helper behind: M-x agentpane-shutdown" stale)))
       (when (and started (not (equal started current)))
-        (push "server behind: restart it" stale)))
+        (push (if (eq restartable t)
+                  "server behind: M-x agentpane-restart-server"
+                "server behind: restart it")
+              stale)))
     (nreverse stale)))
 
 (defun agentpane--stale-lighter ()
@@ -415,7 +432,8 @@ since a request the helper did not answer before it exited, as a crash
 leaves one, never will be (D32 point 7); one it answered at its socket's
 close has run its FAILED already."
   (setq agentpane--connection nil
-        agentpane--stale nil)
+        agentpane--stale nil
+        agentpane--server-restartable nil)
   (force-mode-line-update t)
   (dolist (buffer (buffer-list))
     (when (eq (buffer-local-value 'agentpane--attached buffer) connection)
@@ -480,6 +498,32 @@ the file the server logs to."
                           :connection-type 'pipe
                           :noquery t))
       (message "agentpane: starting the server; see *agentpane server*"))))
+
+(defun agentpane-restart-server ()
+  "Restart the agentpane server, once you confirm.
+Every session running in the server ends, a running turn included, and
+every transcript buffer is left detached.  The server installs its
+dependencies and builds before it answers again, which takes a few
+seconds, and logs to a new file.
+Only a server started by `bun run serve' or \\[agentpane-start-server] can
+restart; the mode line names this command when such a server runs older
+code than its checkout."
+  (interactive)
+  ;; D36 point 3.  A server already known to take no restart is refused
+  ;; before the question; with no helper connected the server's own
+  ;; refusal says it.  The server answers, then closes the helper's
+  ;; socket, and the helper exits at that close, so the reply may be handed
+  ;; on behind the exit's sentinel (`agentpane--helper-exited'), whose
+  ;; "Server died" a synchronous request would signal and
+  ;; `agentpane--request' ignores.
+  (when (eq agentpane--server-restartable :json-false)
+    (user-error "The agentpane server was not started by `bun run serve', so it cannot restart"))
+  (when (yes-or-no-p "Restart the agentpane server, ending every session it runs? ")
+    (agentpane--request 'server/restart nil
+                        (lambda (_)
+                          (setq agentpane--restarting t)
+                          (message "agentpane: the server is restarting; it answers once it has installed and built"))
+                        t)))
 
 (defvar-local agentpane--latest-request nil
   "The id of this buffer's most recent request to the helper.")
@@ -604,10 +648,13 @@ tests `agentpane-test-nested-refetch-*' provoke it)."
                           (when (and (not (eql (plist-get error :code) -1))
                                      (funcall answer))
                             (message "agentpane: %s failed: %s%s" method (plist-get error :message)
-                                     (if (equal (plist-get (plist-get error :data) :error) "unreachable")
-                                         (substitute-command-keys
-                                          "; \\[agentpane-start-server] starts it")
-                                       ""))
+                                     (cond
+                                      ((not (equal (plist-get (plist-get error :data) :error) "unreachable"))
+                                       "")
+                                      (agentpane--restarting
+                                       "; the server is restarting, unless its install or build failed")
+                                      (t (substitute-command-keys
+                                          "; \\[agentpane-start-server] starts it"))))
                             (agentpane--failed buffer failed)
                             (when (and erred (buffer-live-p buffer))
                               (with-current-buffer buffer
@@ -658,7 +705,10 @@ would have had each node been drawn on arrival."
    ((eq method 'session/turnEnded)
     (agentpane--turn-ended params))
    ((eq method 'server/connected)
-    (setq agentpane--stale (agentpane--stale-parts (plist-get params :source)))
+    (setq agentpane--server-restartable (plist-get params :restartable)
+          agentpane--restarting nil
+          agentpane--stale (agentpane--stale-parts (plist-get params :source)
+                                                   agentpane--server-restartable))
     (force-mode-line-update t))
    (t
     (let ((buffer (agentpane--notified-buffer params)))

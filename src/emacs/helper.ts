@@ -677,8 +677,8 @@ export async function runHelper(options: HelperOptions): Promise<void> {
 	const disconnect = (): void => connection?.close();
 	const socketHandlers: EventHandlers = {
 		onEvent,
-		onOpen({ source }) {
-			notify({ method: "server/connected", params: { source: { helper: options.source, ...source } } });
+		onOpen({ source, restartable }) {
+			notify({ method: "server/connected", params: { source: { helper: options.source, ...source }, restartable } });
 		},
 		// A close, or a failed first open, ends the helper (D25 point 4):
 		// cancelling the input ends the read loop below as its end would, and
@@ -851,6 +851,10 @@ export async function runHelper(options: HelperOptions): Promise<void> {
 		},
 		"sessions/setName": async ({ view, name }) => {
 			await api.setName(liveHandle(view), name);
+			return null;
+		},
+		"server/restart": async () => {
+			await api.restartServer();
 			return null;
 		},
 		// An attach of the fork for `forkView`, the buffer agentpane-mode made

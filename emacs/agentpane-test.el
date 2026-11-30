@@ -6693,7 +6693,8 @@ compared with a source that is not known."
   (cl-flet ((parts (loaded helper started current)
               (let ((agentpane--loaded-source loaded))
                 (agentpane--stale-parts
-                 (list :helper helper :started started :current current)))))
+                 (list :helper helper :started started :current current)
+                 :json-false))))
     (should-not (parts "a" "a" "a" "a"))
     (should (equal (parts "old" "a" "a" "a") '("agentpane.el behind: M-x restart-emacs")))
     (should (equal (parts "a" "old" "a" "a") '("helper behind: M-x agentpane-shutdown")))
@@ -6704,6 +6705,67 @@ compared with a source that is not known."
     (should (equal (parts nil "old" "a" "a") '("helper behind: M-x agentpane-shutdown")))
     (should-not (parts "old" "old" "old" nil))
     (should-not (parts "a" "a" nil "a"))))
+
+(ert-deftest agentpane-test-stale-server-names-the-restart-where-it-takes-one ()
+  "A server behind that takes a restart is named with the command that
+restarts it (D36 point 3)."
+  (let ((agentpane--loaded-source "a"))
+    (should (equal (agentpane--stale-parts '(:helper "a" :started "old" :current "a") t)
+                   '("server behind: M-x agentpane-restart-server")))))
+
+(ert-deftest agentpane-test-server-connected-says-whether-it-restarts ()
+  "A `server/connected' records whether the server takes a restart, and
+ends a restart's wait; the helper's going forgets the first."
+  (let ((agentpane--server-restartable nil)
+        (agentpane--restarting t)
+        (agentpane--stale nil)
+        (agentpane--connection nil))
+    (agentpane--on-notification
+     nil 'server/connected
+     '(:source (:helper "a" :started "a" :current "a") :restartable t))
+    (should (eq agentpane--server-restartable t))
+    (should-not agentpane--restarting)
+    (agentpane--helper-gone 'gone)
+    (should-not agentpane--server-restartable)))
+
+(ert-deftest agentpane-test-restart-server ()
+  "`agentpane-restart-server' asks, sends `server/restart' only once
+confirmed, and once answered says the server is restarting, as does a
+request that then finds no server, rather than how to start one.  A
+server known to take no restart is refused before the question."
+  (let ((calls nil)
+        (asked 0)
+        (answer nil)
+        (agentpane--server-restartable t)
+        (agentpane--restarting nil))
+    (agentpane-test--with-helper
+      (agentpane-test--noting
+        (cl-letf (((symbol-function 'jsonrpc-async-request)
+                   (lambda (_conn method _params &rest args)
+                     (push (cons method args) calls)
+                     (list 1 nil)))
+                  ((symbol-function 'yes-or-no-p)
+                   (lambda (_prompt) (cl-incf asked) answer)))
+          (with-temp-buffer
+            (agentpane-restart-server)
+            (should (= asked 1))
+            (should-not calls)
+            (setq answer t)
+            (agentpane-restart-server)
+            (funcall (plist-get (cdr (assq 'server/restart calls)) :success-fn) nil)
+            (should agentpane--restarting)
+            (should (agentpane-test--said-p "the server is restarting" said))
+            (agentpane--request 'sessions/list nil #'ignore)
+            (funcall (plist-get (cdr (assq 'sessions/list calls)) :error-fn)
+                     '(:code -32000 :message "could not reach the agentpane server"
+                       :data (:error "unreachable" :detail "could not reach the agentpane server")))
+            (should (equal (car said)
+                           "agentpane: sessions/list failed: could not reach the agentpane server; the server is restarting, unless its install or build failed"))
+            (setq agentpane--server-restartable :json-false
+                  calls nil)
+            (should-error (agentpane-restart-server) :type 'user-error)
+            (should (= asked 2))
+            (should-not calls)))))))
 
 (defun agentpane-test--stale-shown ()
   "What the `:eval' entries of this buffer's `mode-line-misc-info' draw,

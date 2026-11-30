@@ -326,6 +326,12 @@
  *   armed at the reply, unless the prompt was handled (`session/turnEnded`
  *   below).
  *
+ * - `server/restart` -- no params -> `null`. The server's own, unchanged
+ *   (`Commands` in `src/shared/protocol.ts`, D36 point 3): it answers, then
+ *   shuts down, closing the helper's socket, at which the helper exits as
+ *   for any server going away. Refused `not_restartable` by a server
+ *   `bun run serve` did not start, as `server/connected` says.
+ *
  * Errors: a request the server refused answers with `-32000` as `code`, the
  * server's text as `message`, and `{ error, detail }` as `data`, `error`
  * being the refusal's code (D31 point 2) and `detail` its text, and `fork`
@@ -450,13 +456,15 @@
  *   detaches nothing: where the server lets go of a handle Emacs attached,
  *   the `session/detached` for it goes out ahead of the `sessions/changed`
  *   the same close or fork sends.
- * - `server/connected` -- `{ source: { helper, started, current } }`. The
+ * - `server/connected` -- `{ source: { helper, started, current },
+ *   restartable }`. The
  *   helper's socket is up: sent once, ahead of the reply to the request
  *   that opened it. Each of the three is a source, the committed `src/`
  *   and `emacs/` trees by hash (`HelloResponse` in `src/shared/protocol.ts`,
  *   D36 point 4), a string or `null` where its checkout has no git:
  *   `helper` the one this helper started from, and `started` and `current`
- *   the server's, as its `hello` reported them.
+ *   the server's, as its `hello` reported them. `restartable` (boolean) is
+ *   the hello's too: whether the server takes `server/restart`.
  *
  * No notification says the socket closed. When it does, or it fails to
  * open, the helper exits (D31 point 6), and Emacs sees its process end. A
@@ -512,6 +520,7 @@ export interface HelperRequests {
 	"sessions/setEffort": { params: ViewParams & { effort: string }; result: null };
 	"sessions/setName": { params: ViewParams & { name: string }; result: null };
 	"sessions/forkAndPrompt": { params: ViewParams & ForkAndPromptRequest & { forkView: number; stops?: boolean }; result: Naming<ForkAndPromptResponse> };
+	"server/restart": { params: undefined; result: null };
 }
 
 export interface SessionStatusParams extends LiveStatus {
@@ -543,7 +552,10 @@ export type HelperNotification =
 			params: { session: SessionRef; view: number; handle: string; indices: number[]; forkStopsTurn: boolean };
 	  }
 	| { method: "sessions/changed"; params?: undefined }
-	| { method: "server/connected"; params: { source: { helper: string | null; started: string | null; current: string | null } } };
+	| {
+			method: "server/connected";
+			params: { source: { helper: string | null; started: string | null; current: string | null }; restartable: boolean };
+	  };
 
 export interface TranscriptNode {
 	index: number;
