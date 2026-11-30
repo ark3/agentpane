@@ -52,7 +52,8 @@ The Emacs client reads the file itself.
 ## Emacs
 
 `emacs/agentpane.el` is agentpane-mode, a native client for Emacs 31.
-It runs its helper from the checkout it was loaded from, so a package manager's clone serves as the checkout once `bun install` has run in it.
+It runs its helper from the checkout it was loaded from, so a package manager's clone serves as the checkout.
+The helper needs the checkout's dependencies, which `bun run serve` and `M-x agentpane-start-server` install, so in a fresh clone start the server first.
 With straight:
 
 ```elisp

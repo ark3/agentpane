@@ -14,14 +14,15 @@
 ;; sessions.
 ;;
 ;; agentpane runs its helper with `bun' from the checkout this file was
-;; loaded from, so `bun' must be on the PATH and `bun install' done there.
-;; Installed by a package manager such as straight, that checkout is the
-;; package manager's clone.  Set `agentpane-project-directory' to run from
-;; a different one.
+;; loaded from, so `bun' must be on the PATH.  Installed by a package
+;; manager such as straight, that checkout is the package manager's clone.
+;; Set `agentpane-project-directory' to run from a different one.
 ;;
-;; `bun run serve' in the checkout starts the agentpane server, and so
-;; does M-x agentpane-start-server, the server then ending when Emacs
-;; exits.  With the server running, start from one of
+;; `bun run serve' in the checkout starts the agentpane server, installing
+;; its dependencies first, and so does M-x agentpane-start-server, the
+;; server then ending when Emacs exits.  The helper needs those
+;; dependencies too, so in a fresh checkout start the server first.  With
+;; the server running, start from one of
 ;;
 ;;     M-x agentpane-sessions       list the current project's sessions
 ;;     M-x agentpane-new-session    start a session in the current project
@@ -125,9 +126,9 @@ A constant, so loading the file again reads it again.")
 
 (defcustom agentpane-project-directory agentpane--source-checkout
   "Directory of your agentpane checkout.
-agentpane runs its Emacs helper from there with `bun', so the checkout
-needs `bun install' done.  The default is the checkout this file was
-loaded from."
+agentpane runs its Emacs helper from there with `bun', on the
+dependencies that \[agentpane-start-server] or `bun run serve' installs
+there.  The default is the checkout this file was loaded from."
   :type 'directory)
 
 (defface agentpane-role-other
