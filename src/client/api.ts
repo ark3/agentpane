@@ -34,6 +34,7 @@ import {
 	type ForkAndPromptRequest,
 	type ForkAndPromptResponse,
 	type ForkPointsResponse,
+	type HelloResponse,
 	type ModelInfo,
 	type PromptRequest,
 	type PromptResponse,
@@ -56,8 +57,8 @@ export interface EventConnection {
 
 export interface EventHandlers {
 	onEvent(event: ServerEvent): void;
-	/** The `hello` was answered: the opening snapshots have been handled, and the socket is up. */
-	onOpen(): void;
+	/** The `hello` was answered, with `hello`: the opening snapshots have been handled, and the socket is up. */
+	onOpen(hello: HelloResponse): void;
 	/**
 	 * The socket closed, from the server's end or for want of one, or failed
 	 * to open. Every request still out on it has been settled first (D31
@@ -305,7 +306,9 @@ export function createAgentpaneApi(options: ApiOptions = {}): AgentpaneApi {
 			}
 			if (frame.id === helloId) {
 				onAuthorized();
-				handlers.onOpen();
+				// A server from before D36 point 4 answers null, which reports no source.
+				const hello = frame.ok ? (frame.result as HelloResponse | null) : null;
+				handlers.onOpen(hello ?? { source: { started: null, current: null } });
 				return;
 			}
 			const pending = connection.pending.get(frame.id);

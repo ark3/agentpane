@@ -193,6 +193,7 @@ async function mounted(): Promise<PublishingController> {
 		exits: {},
 		forkIndices: null,
 		forkStopsTurn: {},
+		serverSource: null,
 	});
 	render(App, { props: { controller } });
 	await tick();

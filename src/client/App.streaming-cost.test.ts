@@ -186,6 +186,7 @@ function initialView(selectedTurns: number): ControllerView {
 		exits: {},
 		forkIndices: null,
 		forkStopsTurn: {},
+		serverSource: null,
 	};
 }
 

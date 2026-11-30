@@ -1,12 +1,16 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
+import { readSource } from "./src/server/source.ts";
 import { DEFAULT_PORT } from "./src/shared/protocol.ts";
 
 const resolve = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
 	plugins: [svelte()],
+	// The source the bundle is built from, which the page compares with the
+	// server's (D36 point 4; `src/client/main.ts`).
+	define: { __AGENTPANE_SOURCE__: JSON.stringify(readSource()) },
 	resolve: {
 		alias: {
 			$shared: resolve("./src/shared"),

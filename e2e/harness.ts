@@ -313,7 +313,7 @@ const api: AgentpaneApi = {
 	},
 	connect(next: EventHandlers): EventConnection {
 		handlers = next;
-		queueMicrotask(() => next.onOpen());
+		queueMicrotask(() => next.onOpen({ source: { started: null, current: null } }));
 		return { close() {} };
 	},
 };

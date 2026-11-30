@@ -35,4 +35,7 @@ mount(TokenPrompt, {
 	props: { gate: tokenGate, onStored: () => controller.reconnect() },
 });
 
-export default mount(App, { target, props: { controller } });
+// Fixed by `vite.config.ts` at build time.
+declare const __AGENTPANE_SOURCE__: string | null;
+
+export default mount(App, { target, props: { controller, bundleSource: __AGENTPANE_SOURCE__ } });

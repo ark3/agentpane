@@ -1,5 +1,6 @@
 import type {
 	BackendId,
+	HelloResponse,
 	LiveSessionSummary,
 	ModelInfo,
 	PromptDisposition,
@@ -131,6 +132,8 @@ export interface ControllerView {
 	 * and reads as a fork that stops nothing.
 	 */
 	forkStopsTurn: Readonly<Record<string, boolean>>;
+	/** The source the last `hello` reported (`HelloResponse`), or null before the first. */
+	serverSource: HelloResponse["source"] | null;
 }
 
 export type PaneMode = "live" | "preview" | "loading";
@@ -400,6 +403,7 @@ export function createController(
 		exits: {},
 		forkIndices: null,
 		forkStopsTurn: {},
+		serverSource: null,
 	};
 	let connection: EventConnection | undefined;
 	/** The reconnect a close scheduled -- see `RECONNECT_MS`. */
@@ -1080,10 +1084,10 @@ export function createController(
 		 * one error itself, a refused token's, untrue once a `hello` is accepted,
 		 * whichever tab stored the token.
 		 */
-		onOpen() {
+		onOpen(hello) {
 			// The transition a held preview read waits for (`loadPreview`).
 			previewHeld = false;
-			publish({ connection: "connected", ...(view.error === REFUSED_TOKEN ? { error: null } : {}) });
+			publish({ connection: "connected", serverSource: hello.source, ...(view.error === REFUSED_TOKEN ? { error: null } : {}) });
 			if (startListedOnOpening) startListedOnOpening = false;
 			else void refreshSessions(false);
 		},

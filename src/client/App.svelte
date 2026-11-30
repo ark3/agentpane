@@ -23,6 +23,7 @@
 	import { userBlocks } from "./render/types.ts";
 	import { previewMessages } from "./preview.ts";
 	import { handleOf, initialClientState, viewOf } from "./session-state.ts";
+	import { staleSourceWarnings } from "./source.ts";
 	import {
 		emptySessionTurnMarks,
 		foldSessionTurns,
@@ -30,7 +31,8 @@
 	} from "./session-turns.ts";
 	import { formatTimestamp, recency } from "./time.ts";
 
-	let { controller }: { controller: AgentpaneController } = $props();
+	/** `bundleSource` is the source this bundle was built from (D36 point 4); null checks nothing. */
+	let { controller, bundleSource = null }: { controller: AgentpaneController; bundleSource?: string | null } = $props();
 	/**
 	 * `$state.raw`, and that is load-bearing rather than a micro-optimisation
 	 * (OW-detepa). A deep `$state` would proxy the whole view, and `publish()`
@@ -61,6 +63,7 @@
 		exits: {},
 		forkIndices: null,
 		forkStopsTurn: {},
+		serverSource: null,
 	});
 	/**
 	 * The workspace filter. A sentinel rather than "" so it can never collide
@@ -431,6 +434,7 @@
 	});
 	/** Advisory only (OW-73): a leading `/` is the whole trigger, deliberately imprecise -- Send still works either way. */
 	const looksLikeSlashCommand = $derived(view.draft.startsWith("/"));
+	const staleSource = $derived(staleSourceWarnings(bundleSource, view.serverSource));
 	const status = $derived.by(() => {
 		if (view.connection === "reconnecting") return "Reconnecting…";
 		if (view.connection === "connecting") return "Connecting…";
@@ -1586,6 +1590,11 @@
 				<button type="button" aria-label="Dismiss error" onclick={() => controller.clearError()}>Dismiss</button>
 			</p>
 		{/if}
+
+		{#each staleSource as warning (warning)}
+			<!-- Nothing dismisses it but bringing the piece current: a reload, or a restart and the reconnect's hello. -->
+			<p class="warning" role="status" aria-label="Stale source">{warning}</p>
+		{/each}
 
 		{#if selectedSession?.notices.length}
 			<!-- The backend's non-fatal notices (OW-tujiya): not the error banner above,

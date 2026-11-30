@@ -10,6 +10,7 @@ import { vi, type Mock } from "vitest";
 import type {
 	CommandName,
 	Commands,
+	HelloResponse,
 	LiveSessionSummary,
 	ServerEvent,
 	ServerFrame,
@@ -120,6 +121,8 @@ export interface SocketServer {
 	holdOpen: boolean;
 	/** The events the `hello`'s reply follows, as the opening snapshots. */
 	opening: ServerEvent[];
+	/** What the `hello`'s reply reports of the source; both null, checking nothing, unless a test sets it. */
+	source: HelloResponse["source"];
 	openSocket(path: string): FakeSocket;
 	/** Open the latest socket, held by `holdOpen`. */
 	open(): void;
@@ -285,6 +288,7 @@ export function socketServer(script: Script = {}): SocketServer {
 		failing: 0,
 		holdOpen: false,
 		opening: [],
+		source: { started: null, current: null },
 		openSocket(path) {
 			const socket = new FakeSocket(path, (from, frame) => void answer(from, frame));
 			server.sockets.push(socket);
@@ -337,7 +341,7 @@ export function socketServer(script: Script = {}): SocketServer {
 				track(event);
 				socket.emit(event);
 			}
-			socket.deliver({ type: "reply", id, ok: true, result: null });
+			socket.deliver({ type: "reply", id, ok: true, result: { source: server.source } });
 			return;
 		}
 		server.calls.push({ cmd, params });

@@ -132,6 +132,7 @@ function view(overrides: Partial<ControllerView> = {}): ControllerView {
 		exits: {},
 		forkIndices: null,
 		forkStopsTurn,
+		serverSource: null,
 		...overrides,
 	};
 }
@@ -456,6 +457,21 @@ describe("App", () => {
 		const picker = screen.getByLabelText("Conversation model");
 		expect(picker).toHaveValue("opaque/current");
 		expect(within(picker).queryByRole("option", { name: "Backend default" })).not.toBeInTheDocument();
+	});
+
+	it("warns of each piece running source behind, naming its remedy, and of none once all are current (D36 point 4)", async () => {
+		const controller = new FakeController(view({ serverSource: { started: "a", current: "b" } }));
+		render(App, { props: { controller, bundleSource: "old" } });
+
+		const warnings = screen.getAllByRole("status", { name: "Stale source" });
+		expect(warnings.map((warning) => warning.textContent)).toEqual([
+			expect.stringMatching(/reload the page/),
+			expect.stringMatching(/restart the server/),
+		]);
+
+		controller.publish(view({ serverSource: { started: "old", current: "old" } }));
+		await tick();
+		expect(screen.queryByRole("status", { name: "Stale source" })).not.toBeInTheDocument();
 	});
 
 	it("offers the backend default for an empty conversation with no reported model", () => {

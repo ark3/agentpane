@@ -1477,6 +1477,22 @@ describe("client controller", () => {
 		}
 	});
 
+	it("holds the source each hello reported, a restarted server's replacing the last (D36 point 4)", async () => {
+		const server = fakeServer();
+		server.source = { started: "a", current: "b" };
+		const controller = createController(server.api());
+		expect(controller.getView().serverSource).toBeNull();
+		await controller.start();
+		await Promise.resolve();
+		expect(controller.getView().serverSource).toEqual({ started: "a", current: "b" });
+
+		server.source = { started: "b", current: "b" };
+		server.drop();
+		await reopen(controller);
+		expect(controller.getView().connection).toBe("connected");
+		expect(controller.getView().serverSource).toEqual({ started: "b", current: "b" });
+	});
+
 	// What a pasted token calls (`TokenPrompt.svelte`): the socket opens now, not
 	// at the delay's end, and the delay it replaced opens no second one.
 	it("reconnects at once when asked while a retry is pending, and that retry then opens nothing", async () => {
