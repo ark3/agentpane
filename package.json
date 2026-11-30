@@ -15,6 +15,7 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "bun run src/server/index.ts",
+    "serve": "bun run src/server/serve.ts",
     "test": "TZ=Asia/Kolkata vitest run",
     "test:watch": "TZ=Asia/Kolkata vitest",
     "test:browser": "playwright test",
