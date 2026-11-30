@@ -33,17 +33,38 @@ bun run dev
 bun run dev:client
 ```
 
-For a production-style local run, build the client and let the Bun server
-serve both the static application and API:
+To run agentpane for use, start it with
 
 ```bash
-bun run build
-bun run start
+bun run serve
 ```
+
+which installs dependencies, builds the client and runs the server, each run's output going to a new file under `~/.local/state/agentpane/logs/` (the newest 10 are kept); it prints the file's name.
+It pulls nothing: update the checkout first, by `git pull` or as below.
+`bun run start` runs the server alone, on a client already built by `bun run build`.
 
 On first start the server creates its API token in `~/.ssh/agentpane-token`, readable by you alone, and it refuses to start when `~/.ssh` does not exist.
 The browser asks for the token once per origin: paste the file's contents.
 The Emacs client reads the file itself.
+
+## Emacs
+
+`emacs/agentpane.el` is agentpane-mode, a native client for Emacs 31.
+It runs its helper from the checkout it was loaded from, so a package manager's clone serves as the checkout once `bun install` has run in it.
+With straight:
+
+```elisp
+(use-package agentpane
+  :straight (agentpane :type git :host github :repo "ark3/agentpane"
+                       :files ("emacs/agentpane.el"))
+  :commands (agentpane-sessions agentpane-new-session agentpane-start-server))
+```
+
+To use a checkout you already have instead, symlink `~/.emacs.d/straight/repos/agentpane` to it before straight first clones.
+`M-x agentpane-start-server` starts the server as `bun run serve` does, ending it when Emacs exits.
+After updating the checkout, restart the server and Emacs (`M-x restart-emacs`).
+
+## Verification
 
 Run the complete offline verification suite with:
 

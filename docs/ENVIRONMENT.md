@@ -26,6 +26,10 @@ As of 2026-11-18:
 agentpane is developed most on the home server, by Claude Code, and Claude Code, Codex and Pi are all installed there, each pinned to one model (`AGENTS.md`, "Evidence").
 Live backend evidence, the probes and the Emacs client's tests are produced here.
 
+- **Which machine.**
+  As of 2026-11-30 the home server is `may`, which keeps its source trees under `~/projects`; its successor `august` keeps them under `~/src`, as every machine of the owner's but `may` does.
+  On each, straight's `~/.emacs.d/straight/repos/agentpane` is a symlink to the development tree, so agentpane-mode, the helper and the server all run from it (D36 point 1).
+
 - **Home server sandbox.**
   The home server's session environment runs inside a bubblewrap sandbox (`~/bin/sbox`); most of the filesystem is read-only.
   `~/projects/agentpane` was granted write access specifically for this work.
@@ -73,6 +77,10 @@ Live backend evidence, the probes and the Emacs client's tests are produced here
 agentpane is used most on the work laptop, with Pi and Codex.
 Since 2026-10-14 no agent session develops it there: work is planned and executed on the home server, and a work-laptop item is one the owner carries out by hand (`AGENTS.md`, "Machines").
 
+- **As of 2026-11-30 it is a Mac, standing in for a Linux laptop.**
+  How long is not known: the owner's employer has had trouble supplying laptops.
+  agentpane is to run there from straight's own clone, `~/.emacs.d/straight/repos/agentpane`, in place of the clone at `~/src/agentpane` it ran from until 2026-11-30 (D36 point 1).
+
 - **What still takes a visit is that machine itself.**
   Live Pi evidence was, until 2026-09-13, the main reason to go there; it no longer is, and an issue asking for one belongs wherever the session is.
   What remains is that clone's own provisioning, as in OW-gabemi, the reference material below, and that machine's own session stores, where the owner uses agentpane daily and which therefore hold the most real use (OW-furivo).
@@ -81,7 +89,7 @@ Since 2026-10-14 no agent session develops it there: work is planned and execute
 
 ### Reference material
 
-The absolute paths below are evidence addresses on the work laptop, not portable setup instructions.
+The absolute paths below are evidence addresses on the Linux work laptop, not portable setup instructions; whether the Mac holds them is not recorded.
 
 - **pipane** (server architecture to emulate, client stack to skip; Pi-only, old scope): `/home/asa0717/src/pipane`
   - `src/server/pi-launch.ts` — the executable-resolution seam (this is where sbox slots in)
