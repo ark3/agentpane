@@ -104,6 +104,8 @@ export interface HelperOptions {
 	/** Read once, for the `hello` (`token.ts`). */
 	token: () => ApiToken;
 	render: Render;
+	/** The source this helper started from (`readSource` in `src/server/source.ts`), which `server/connected` carries. */
+	source: string | null;
 }
 
 type Handlers = { [M in keyof HelperRequests]: (params: HelperRequests[M]["params"]) => Promise<HelperRequests[M]["result"]> };
@@ -675,7 +677,9 @@ export async function runHelper(options: HelperOptions): Promise<void> {
 	const disconnect = (): void => connection?.close();
 	const socketHandlers: EventHandlers = {
 		onEvent,
-		onOpen() {},
+		onOpen({ source }) {
+			notify({ method: "server/connected", params: { source: { helper: options.source, ...source } } });
+		},
 		// A close, or a failed first open, ends the helper (D25 point 4):
 		// cancelling the input ends the read loop below as its end would, and
 		// under `main.ts` the process with it, Emacs's end of stdin still open

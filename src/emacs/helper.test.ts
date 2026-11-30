@@ -52,9 +52,10 @@ function fixtureMessages(): PaneMessage[] {
  * Emacs's end of the pipe: frames pushed in, frames decoded out. A bound
  * view's `session/forkPoints` is left out unless `forkPoints` asks for it:
  * the helper sends one after every snapshot and at every streaming edge (D33
- * point 4), and only the tests of that are about it.
+ * point 4), and only the tests of that are about it. So is `server/connected`
+ * unless `connected` asks for it, which the helper sends at every open.
  */
-function stdio(forkPoints = false) {
+function stdio(forkPoints = false, connected = false) {
 	let controller!: ReadableStreamDefaultController<Uint8Array>;
 	const input = new ReadableStream<Uint8Array>({ start: (c) => (controller = c) });
 	const out: Record<string, unknown>[] = [];
@@ -63,7 +64,9 @@ function stdio(forkPoints = false) {
 		input,
 		write: (frame: Uint8Array) => {
 			for (const message of decoder.push(frame) as Record<string, unknown>[]) {
-				if (forkPoints || message["method"] !== "session/forkPoints") out.push(message);
+				if (!forkPoints && message["method"] === "session/forkPoints") continue;
+				if (!connected && message["method"] === "server/connected") continue;
+				out.push(message);
 			}
 		},
 		out,
@@ -141,6 +144,7 @@ function start(script: Script = {}, renderMarkdown: Render = render, forkPoints 
 		openSocket: (path) => server.openSocket(path),
 		token: () => ({ value: "the-token", refusal: "the server refused the API token in /home/x/.ssh/agentpane-token" }),
 		render: renderMarkdown,
+		source: null,
 	});
 	stop = async () => {
 		io.end();
@@ -163,6 +167,23 @@ describe("the socket", () => {
 		expect(server.sockets).toHaveLength(1);
 		expect(server.sockets[0]!.sent.map((frame) => frame["cmd"])).toEqual(["hello", "models/list", "models/list"]);
 		expect(server.sockets[0]!.sent[0]).toEqual({ id: expect.any(String), cmd: "hello", token: "the-token" });
+	});
+
+	it("tells Emacs its own source and the server's at the open, ahead of the reply to the request that opened it (D36 point 4)", async () => {
+		const io = stdio(false, true);
+		const server = socketServer({ "sessions/list": () => ({ sessions: [] }) });
+		server.source = { started: "server-started", current: "checkout" };
+		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render, source: "helper" });
+		stop = async () => {
+			io.end();
+			await done;
+		};
+		io.send({ jsonrpc: "2.0", id: 1, method: "sessions/list" });
+		await io.until(2);
+		expect(io.out).toEqual([
+			{ jsonrpc: "2.0", method: "server/connected", params: { source: { helper: "helper", started: "server-started", current: "checkout" } } },
+			{ jsonrpc: "2.0", id: 1, result: [] },
+		]);
 	});
 
 	it("hears sessions/changed from its first request on, with nothing attached, so a picker is told (OW-nufafi)", async () => {
@@ -188,7 +209,7 @@ describe("the socket", () => {
 		const io = stdio();
 		const server = socketServer();
 		server.failing = 1;
-		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render });
+		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render, source: null });
 		io.send({ jsonrpc: "2.0", id: 1, method: "agentpane-test/unknown" });
 		await io.until(1);
 		expect(io.response(1)!["error"]).toMatchObject({ code: -32601 });
@@ -202,7 +223,7 @@ describe("the socket", () => {
 		const io = stdio();
 		const server = socketServer();
 		server.failing = 1;
-		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render });
+		const done = runHelper({ input: io.input, write: io.write, openSocket: (path) => server.openSocket(path), token: () => ({ value: null, refusal: "" }), render, source: null });
 		io.send({ jsonrpc: "2.0", id: 1, method: "sessions/list" });
 		expect(await settled(done)).toBe("resolved");
 		expect(server.sockets).toHaveLength(1);
@@ -214,7 +235,7 @@ describe("the socket", () => {
 	it("answers each request read before a first open that fails as unreachable, before it exits", async () => {
 		const io = stdio();
 		const socket = new FakeSocket(SOCKET_PATH);
-		const done = runHelper({ input: io.input, write: io.write, openSocket: () => socket, token: () => ({ value: null, refusal: "" }), render });
+		const done = runHelper({ input: io.input, write: io.write, openSocket: () => socket, token: () => ({ value: null, refusal: "" }), render, source: null });
 		io.send({ jsonrpc: "2.0", id: 1, method: "sessions/list" });
 		io.send({ jsonrpc: "2.0", id: 2, method: "sessions/attach", params: { session: pi, view: 2 } });
 		await tick();

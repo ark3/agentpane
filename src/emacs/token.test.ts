@@ -63,6 +63,7 @@ function start(accepted: string | null) {
 		openSocket: () => socket,
 		token: () => readApiToken(home),
 		render: (markdown) => markdown,
+		source: null,
 	}).then(() => void (exited = true));
 	stop = async () => {
 		try {

@@ -13,11 +13,13 @@
  */
 
 import type { SocketLike } from "$client/api.ts";
+import { readSource } from "$server/source.ts";
 import { DEFAULT_PORT } from "$shared/protocol.ts";
 import { runHelper } from "./helper.ts";
 import { loadRenderer } from "./render.ts";
 import { readApiToken } from "./token.ts";
 
+const source = readSource();
 const base = (process.argv[2] ?? `http://127.0.0.1:${DEFAULT_PORT}`).replace(/\/$/, "").replace(/^http/, "ws");
 
 const render = await loadRenderer();
@@ -27,4 +29,5 @@ await runHelper({
 	openSocket: (path) => new WebSocket(`${base}${path}`) as unknown as SocketLike,
 	token: () => readApiToken(),
 	render,
+	source,
 });

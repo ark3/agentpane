@@ -351,10 +351,10 @@
  *
  * Notifications, by `method`, with `params`; each names the session it is
  * about and the view it is for, and none arrives for a session no view is
- * bound to, except `sessions/changed` and `session/turnEnded`; the first
- * under a view's handle is the `session/snapshot` that binds it. Emacs
- * drops one for a view no buffer holds, but `session/turnEnded`, which it
- * reads before any view:
+ * bound to, except `sessions/changed`, `session/turnEnded` and
+ * `server/connected`; the first under a view's handle is the
+ * `session/snapshot` that binds it. Emacs drops one for a view no buffer
+ * holds, but `session/turnEnded`, which it reads before any view:
  *
  * - `session/snapshot` -- `{ session, view, handle, nodes, isStreaming,
  *   compaction, model, effort, defaultEffort, unrestoredModel, error,
@@ -450,6 +450,13 @@
  *   detaches nothing: where the server lets go of a handle Emacs attached,
  *   the `session/detached` for it goes out ahead of the `sessions/changed`
  *   the same close or fork sends.
+ * - `server/connected` -- `{ source: { helper, started, current } }`. The
+ *   helper's socket is up: sent once, ahead of the reply to the request
+ *   that opened it. Each of the three is a source, the committed `src/`
+ *   and `emacs/` trees by hash (`HelloResponse` in `src/shared/protocol.ts`,
+ *   D36 point 4), a string or `null` where its checkout has no git:
+ *   `helper` the one this helper started from, and `started` and `current`
+ *   the server's, as its `hello` reported them.
  *
  * No notification says the socket closed. When it does, or it fails to
  * open, the helper exits (D31 point 6), and Emacs sees its process end. A
@@ -535,7 +542,8 @@ export type HelperNotification =
 			method: "session/forkPoints";
 			params: { session: SessionRef; view: number; handle: string; indices: number[]; forkStopsTurn: boolean };
 	  }
-	| { method: "sessions/changed"; params?: undefined };
+	| { method: "sessions/changed"; params?: undefined }
+	| { method: "server/connected"; params: { source: { helper: string | null; started: string | null; current: string | null } } };
 
 export interface TranscriptNode {
 	index: number;
