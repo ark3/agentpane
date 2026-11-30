@@ -1493,6 +1493,29 @@ describe("client controller", () => {
 		expect(controller.getView().serverSource).toEqual({ started: "b", current: "b" });
 	});
 
+	it("holds whether each hello said the server takes a restart, and sends one, a refusal being the error (D36 point 3)", async () => {
+		const server = fakeServer();
+		server.restartable = true;
+		const controller = createController(server.api());
+		expect(controller.getView().serverRestartable).toBe(false);
+		await controller.start();
+		await Promise.resolve();
+		expect(controller.getView().serverRestartable).toBe(true);
+
+		await controller.restartServer();
+		expect(server.on["server/restart"]).toHaveBeenCalledOnce();
+		expect(controller.getView().error).toBeNull();
+
+		server.on["server/restart"].mockRejectedValue(new ApiClientError("not_restartable", "nothing would start it again"));
+		await controller.restartServer();
+		expect(controller.getView().error).toBe("nothing would start it again");
+
+		server.restartable = false;
+		server.drop();
+		await reopen(controller);
+		expect(controller.getView().serverRestartable).toBe(false);
+	});
+
 	// What a pasted token calls (`TokenPrompt.svelte`): the socket opens now, not
 	// at the delay's end, and the delay it replaced opens no second one.
 	it("reconnects at once when asked while a retry is pending, and that retry then opens nothing", async () => {

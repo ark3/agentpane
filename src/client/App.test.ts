@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { tick } from "svelte";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	sessionKey,
 	type AbortResponse,
@@ -133,6 +133,7 @@ function view(overrides: Partial<ControllerView> = {}): ControllerView {
 		forkIndices: null,
 		forkStopsTurn,
 		serverSource: null,
+		serverRestartable: false,
 		...overrides,
 	};
 }
@@ -181,6 +182,7 @@ class FakeController implements AgentpaneController {
 	externalEditResult = "edited externally";
 	clearErrorCalls = 0;
 	refreshCalls = 0;
+	restarts = 0;
 	previewRefreshes = 0;
 	started = 0;
 	disposed = 0;
@@ -328,6 +330,10 @@ class FakeController implements AgentpaneController {
 		this.refreshCalls += 1;
 	}
 
+	async restartServer() {
+		this.restarts += 1;
+	}
+
 	reconnect() {}
 
 	async refreshPreview() {
@@ -472,6 +478,36 @@ describe("App", () => {
 		controller.publish(view({ serverSource: { started: "old", current: "old" } }));
 		await tick();
 		expect(screen.queryByRole("status", { name: "Stale source" })).not.toBeInTheDocument();
+	});
+
+	it("offers a restart behind a confirmation, in the masthead and the server's stale-source banner, only from a connected server that takes one (D36 point 3)", async () => {
+		const controller = new FakeController(view({ serverSource: { started: "a", current: "b" }, serverRestartable: true }));
+		render(App, { props: { controller, bundleSource: "b" } });
+		const confirm = vi.spyOn(window, "confirm");
+		try {
+			const banner = screen.getByRole("status", { name: "Stale source" });
+			const buttons = screen.getAllByRole("button", { name: "Restart server" });
+			expect(buttons).toHaveLength(2);
+			expect(within(banner).getByRole("button", { name: "Restart server" })).toBe(buttons[1]);
+
+			confirm.mockReturnValue(false);
+			await fireEvent.click(buttons[0]!);
+			expect(confirm).toHaveBeenCalledOnce();
+			expect(controller.restarts).toBe(0);
+			confirm.mockReturnValue(true);
+			await fireEvent.click(buttons[1]!);
+			expect(controller.restarts).toBe(1);
+
+			controller.publish(view({ serverSource: { started: "a", current: "b" }, serverRestartable: true, connection: "reconnecting" }));
+			await tick();
+			expect(screen.queryByRole("button", { name: "Restart server" })).not.toBeInTheDocument();
+			controller.publish(view({ serverSource: { started: "a", current: "b" }, serverRestartable: false }));
+			await tick();
+			expect(screen.queryByRole("button", { name: "Restart server" })).not.toBeInTheDocument();
+			expect(screen.getByRole("status", { name: "Stale source" })).toHaveTextContent(/restart the server/);
+		} finally {
+			confirm.mockRestore();
+		}
 	});
 
 	it("offers the backend default for an empty conversation with no reported model", () => {

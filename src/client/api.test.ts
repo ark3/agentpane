@@ -127,6 +127,7 @@ describe("agentpane API over the socket", () => {
 				{ session: live, disposition: "started" },
 			],
 			[() => api.dismissError("h1", "e3"), { cmd: "sessions/dismissError", handle: "h1", errorId: "e3" }, null, undefined],
+			[() => api.restartServer(), { cmd: "server/restart" }, null, undefined],
 		];
 		for (const [call, frame, result, expected] of cases) {
 			const answered = call();
@@ -141,7 +142,7 @@ describe("agentpane API over the socket", () => {
 		expect(methods).toEqual(
 			[
 				"abort", "attach", "close", "compact", "connect", "createSession", "dismissError", "editDraft",
-				"forkAndPrompt", "forkPoints", "listModels", "listSessions", "preview", "prompt", "setEffort", "setModel", "setName",
+				"forkAndPrompt", "forkPoints", "listModels", "listSessions", "preview", "prompt", "restartServer", "setEffort", "setModel", "setName",
 			].sort(),
 		);
 	});

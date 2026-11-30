@@ -201,6 +201,12 @@ export interface AgentpaneApi {
 	 * which is the caller's reconnect.
 	 */
 	connect(handlers: EventHandlers): EventConnection;
+	/**
+	 * Restart the server (D36 point 3), refused `not_restartable` where the
+	 * hello said it takes none. It answers before it shuts down, and the
+	 * socket then closes as for any server going away.
+	 */
+	restartServer(): Promise<void>;
 }
 
 type Params<K extends CommandName> = Commands[K]["params"];
@@ -379,6 +385,9 @@ export function createAgentpaneApi(options: ApiOptions = {}): AgentpaneApi {
 			await request("sessions/dismissError", { handle, errorId });
 		},
 		connect,
+		async restartServer() {
+			await request("server/restart", {});
+		},
 	};
 }
 

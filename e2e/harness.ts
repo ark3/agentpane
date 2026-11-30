@@ -270,6 +270,7 @@ const api: AgentpaneApi = {
 		emit({ type: "ended", session: REF, handle: HANDLE });
 		emit({ type: "sessions-changed" });
 	},
+	async restartServer() {},
 	async listModels() {
 		return [
 			{ id: "harness/default", label: "Harness Default", efforts: HARNESS_EFFORTS, defaultEffort: "medium" },

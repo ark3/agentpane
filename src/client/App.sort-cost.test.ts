@@ -131,6 +131,7 @@ class PublishingController implements AgentpaneController {
 	async setEffort(_effort: string) {}
 	async setName(_name: string) {}
 	async refreshSessions() {}
+	async restartServer() {}
 	reconnect() {}
 	async refreshPreview() {}
 	clearError() {}
@@ -194,6 +195,7 @@ async function mounted(): Promise<PublishingController> {
 		forkIndices: null,
 		forkStopsTurn: {},
 		serverSource: null,
+		serverRestartable: false,
 	});
 	render(App, { props: { controller } });
 	await tick();

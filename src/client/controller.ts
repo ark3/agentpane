@@ -134,6 +134,8 @@ export interface ControllerView {
 	forkStopsTurn: Readonly<Record<string, boolean>>;
 	/** The source the last `hello` reported (`HelloResponse`), or null before the first. */
 	serverSource: HelloResponse["source"] | null;
+	/** Whether the last `hello` said the server takes a restart (`HelloResponse`); false before the first. */
+	serverRestartable: boolean;
 }
 
 export type PaneMode = "live" | "preview" | "loading";
@@ -309,6 +311,11 @@ export interface AgentpaneController {
 	/** Re-list sessions from disk (dedup'd against any in-flight listing already running). */
 	refreshSessions(): Promise<void>;
 	/**
+	 * Restart the server (D36 point 3): every live session closes, and the
+	 * socket's close reconnects as any does. A refusal is the error.
+	 */
+	restartServer(): Promise<void>;
+	/**
 	 * Open the socket now, where a close has scheduled its reopening, as once
 	 * a token is pasted after the server refused one; otherwise nothing.
 	 */
@@ -404,6 +411,7 @@ export function createController(
 		forkIndices: null,
 		forkStopsTurn: {},
 		serverSource: null,
+		serverRestartable: false,
 	};
 	let connection: EventConnection | undefined;
 	/** The reconnect a close scheduled -- see `RECONNECT_MS`. */
@@ -1087,7 +1095,7 @@ export function createController(
 		onOpen(hello) {
 			// The transition a held preview read waits for (`loadPreview`).
 			previewHeld = false;
-			publish({ connection: "connected", serverSource: hello.source, ...(view.error === REFUSED_TOKEN ? { error: null } : {}) });
+			publish({ connection: "connected", serverSource: hello.source, serverRestartable: hello.restartable, ...(view.error === REFUSED_TOKEN ? { error: null } : {}) });
 			if (startListedOnOpening) startListedOnOpening = false;
 			else void refreshSessions(false);
 		},
@@ -1144,6 +1152,14 @@ export function createController(
 			return () => closeListeners.delete(listener);
 		},
 		refreshSessions: () => refreshSessions(true),
+		async restartServer() {
+			publish({ error: null });
+			try {
+				await api.restartServer();
+			} catch (error: unknown) {
+				if (!disposed) publish({ error: errorMessage(error) });
+			}
+		},
 		reconnect() {
 			if (disposed || reconnectTimer === undefined) return;
 			clearTimeout(reconnectTimer);

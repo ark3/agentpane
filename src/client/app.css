@@ -221,6 +221,7 @@ button, input, select, textarea { font: inherit; }
 .masthead p { margin: 0 0 0 auto; color: var(--ap-fg-muted); font-size: var(--ap-text-sm); }
 .theme-control { display: flex; align-items: baseline; gap: var(--ap-space-1); color: var(--ap-fg-muted); font-size: var(--ap-text-sm); }
 .theme-control select { width: auto; padding: 0 var(--ap-space-2); }
+.masthead button, .warning button { padding: 0 var(--ap-space-2); font-size: var(--ap-text-sm); }
 
 .session-controls { grid-area: controls; display: grid; gap: var(--ap-space-3); align-content: start; }
 .session-controls label { display: grid; gap: var(--ap-space-1); font-size: var(--ap-text-sm); }

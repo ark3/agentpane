@@ -209,6 +209,7 @@ const api: AgentpaneApi = {
 	async abort() {},
 	async compact() {},
 	async close() {},
+	async restartServer() {},
 	async listModels() {
 		return [];
 	},

@@ -109,6 +109,7 @@ class PublishingController implements AgentpaneController {
 	async setEffort(_effort: string) {}
 	async setName(_name: string) {}
 	async refreshSessions() {}
+	async restartServer() {}
 	reconnect() {}
 	async refreshPreview() {}
 	clearError() {}
@@ -187,6 +188,7 @@ function initialView(selectedTurns: number): ControllerView {
 		forkIndices: null,
 		forkStopsTurn: {},
 		serverSource: null,
+		serverRestartable: false,
 	};
 }
 

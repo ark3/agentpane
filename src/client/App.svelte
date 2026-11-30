@@ -64,6 +64,7 @@
 		forkIndices: null,
 		forkStopsTurn: {},
 		serverSource: null,
+		serverRestartable: false,
 	});
 	/**
 	 * The workspace filter. A sentinel rather than "" so it can never collide
@@ -435,6 +436,8 @@
 	/** Advisory only (OW-73): a leading `/` is the whole trigger, deliberately imprecise -- Send still works either way. */
 	const looksLikeSlashCommand = $derived(view.draft.startsWith("/"));
 	const staleSource = $derived(staleSourceWarnings(bundleSource, view.serverSource));
+	/** Offered only while a server that takes it is connected (D36 point 3). */
+	const canRestart = $derived(view.serverRestartable && view.connection === "connected");
 	const status = $derived.by(() => {
 		if (view.connection === "reconnecting") return "Reconnecting…";
 		if (view.connection === "connecting") return "Connecting…";
@@ -1452,6 +1455,14 @@
 		});
 	}
 
+	function restartServer(): void {
+		// Names none of the turns it stops, by the owner's choice (D36 point 3).
+		const confirmed = window.confirm(
+			"Restart the agentpane server? Every live session closes, stopping any turn still running. The server installs and builds before it answers again.",
+		);
+		if (confirmed) void controller.restartServer();
+	}
+
 	function submitPrompt(event: SubmitEvent): void {
 		event.preventDefault();
 		send();
@@ -1503,6 +1514,9 @@
 				<option value="dark">Dark</option>
 			</select>
 		</label>
+		{#if canRestart}
+			<button type="button" onclick={restartServer}>Restart server</button>
+		{/if}
 		<p role="status">{status}</p>
 	</header>
 
@@ -1591,9 +1605,14 @@
 			</p>
 		{/if}
 
-		{#each staleSource as warning (warning)}
+		{#each staleSource as warning (warning.text)}
 			<!-- Nothing dismisses it but bringing the piece current: a reload, or a restart and the reconnect's hello. -->
-			<p class="warning" role="status" aria-label="Stale source">{warning}</p>
+			<p class="warning" role="status" aria-label="Stale source">
+				{warning.text}
+				{#if warning.piece === "server" && canRestart}
+					<button type="button" onclick={restartServer}>Restart server</button>
+				{/if}
+			</p>
 		{/each}
 
 		{#if selectedSession?.notices.length}
