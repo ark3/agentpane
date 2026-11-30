@@ -41,6 +41,8 @@ bun run serve
 
 which installs dependencies, builds the client and runs the server, each run's output going to a new file under `~/.local/state/agentpane/logs/` (the newest 10 are kept); it prints the file's name.
 It pulls nothing: update the checkout first, by `git pull` or as below.
+A client can restart a server started this way, which runs all three steps again, with a new log file: the browser with its "Restart server" button, Emacs with `M-x agentpane-restart-server`.
+Every live session closes when it does.
 `bun run start` runs the server alone, on a client already built by `bun run build`.
 
 On first start the server creates its API token in `~/.ssh/agentpane-token`, readable by you alone, and it refuses to start when `~/.ssh` does not exist.
@@ -57,11 +59,13 @@ With straight:
 (use-package agentpane
   :straight (agentpane :type git :host github :repo "ark3/agentpane"
                        :files ("emacs/agentpane.el"))
-  :commands (agentpane-sessions agentpane-new-session agentpane-start-server))
+  :commands (agentpane-sessions agentpane-new-session agentpane-start-server
+             agentpane-restart-server))
 ```
 
 To use a checkout you already have instead, symlink `~/.emacs.d/straight/repos/agentpane` to it before straight first clones.
 `M-x agentpane-start-server` starts the server as `bun run serve` does, ending it when Emacs exits.
+`M-x agentpane-restart-server` restarts a server started either way, after asking.
 After updating the checkout, restart the server and Emacs (`M-x restart-emacs`).
 
 ## Verification
